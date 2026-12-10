@@ -1,0 +1,17 @@
+# артефакты сборки и прогонов
+src/obj/
+internal/bin/pandoc.exe
+~$*
+result_docx/
+result_pdf/
+internal/last_run.log
+GOST.exe
+
+# тестовые данные
+internal/figures/
+internal/input.md
+
+# вспомогательное
+docs/full*.png
+dist/
+*.tmp

@@ -1,0 +1,109 @@
+<Window x:Class="GostApp.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Генератор отчётов ГОСТ"
+        Width="880" Height="740" MinWidth="760" MinHeight="600"
+        Background="{StaticResource Bg}"
+        WindowStartupLocation="CenterScreen"
+        Icon="app.ico"
+        AllowDrop="True"
+        FontFamily="Segoe UI">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <!-- контент -->
+    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+      <StackPanel Margin="28,22,20,20">
+
+        <!-- источник -->
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="Источник отчёта" Style="{StaticResource H2}"/>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+              <Button x:Name="BtnClipboard" Style="{StaticResource BtnAccent}" Content="Собрать из буфера обмена"
+                      Click="BuildClipboard_Click" Padding="22,12"/>
+              <Button x:Name="BtnFile" Style="{StaticResource BtnGhost}" Content="Выбрать файл…" Margin="12,0,0,0"
+                      Click="BuildFile_Click" Padding="22,12"/>
+            </StackPanel>
+            <Border x:Name="DropZone" Height="86" Margin="0,14,0,0" CornerRadius="10"
+                    Background="{StaticResource Field}" BorderBrush="{StaticResource FieldBorder}"
+                    BorderThickness="1.5" SnapsToDevicePixels="True">
+              <TextBlock x:Name="DropHint" Text="Перетащите .md-файл сюда — сборка начнётся сразу" HorizontalAlignment="Center"
+                         VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" FontSize="13"/>
+            </Border>
+            <TextBlock x:Name="SrcLabel" Margin="0,8,0,0" Style="{StaticResource Muted}"
+                       Text="«Из буфера» собирает отчёт из скопированного Markdown."/>
+            <TextBlock x:Name="BuildState" Margin="0,8,0,0" Style="{StaticResource Muted}"
+                       Foreground="{StaticResource Accent}" Text="Идёт сборка…" Visibility="Collapsed"/>
+          </StackPanel>
+        </Border>
+
+        <!-- результат (появляется сразу после источника) -->
+        <Border x:Name="ResultCard" Style="{StaticResource Card}" Visibility="Collapsed">
+          <StackPanel>
+            <TextBlock Text="Результат" Style="{StaticResource H2}"/>
+            <TextBlock x:Name="ResultText" Margin="0,10,0,0" Style="{StaticResource Muted}"
+                       TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+              <Button x:Name="BtnOpenDocx" Style="{StaticResource BtnAccent}" Content="Открыть DOCX"
+                      Click="OpenDocx_Click"/>
+              <Button x:Name="BtnOpenFolder" Style="{StaticResource BtnGhost}" Content="Открыть папку"
+                      Margin="12,0,0,0" Click="OpenFolder_Click"/>
+              <Button x:Name="BtnOpenPdf" Style="{StaticResource BtnGhost}" Content="Открыть PDF"
+                      Margin="12,0,0,0" Click="OpenPdf_Click" Visibility="Collapsed"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- параметры -->
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="Параметры сборки" Style="{StaticResource H2}"/>
+            <CheckBox x:Name="ChkPdf" Style="{StaticResource Chk}" Margin="0,12,0,0" IsChecked="True"
+                      Content="Также собрать PDF (нужен MS Word)"/>
+            <CheckBox x:Name="ChkTitle" Style="{StaticResource Chk}" Margin="0,10,0,0" IsChecked="True"
+                      Content="Вставлять титульный лист"/>
+            <TextBlock Margin="0,8,0,0" Style="{StaticResource Muted}"
+                       Text="Готовые файлы складываются в папки result_docx и result_pdf рядом с программой."/>
+          </StackPanel>
+        </Border>
+
+        <!-- настройки титульного листа -->
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <ToggleButton x:Name="SettingsToggle" Style="{StaticResource SpoilerHeader}"
+                          Content="Настройки титульного листа"
+                          Checked="Settings_Toggle" Unchecked="Settings_Toggle"/>
+            <StackPanel x:Name="SettingsBody" Margin="0,10,0,0" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,12"
+                         Text="Поля ниже — действующие данные титульного листа. «Применить к сборке» сохраняет их в программу. Профили — заготовки для разных работ: «Загрузить» подставляет профиль в поля, «Сохранить в профиль» записывает поля в него."/>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <ComboBox x:Name="CmbProfiles" Style="{StaticResource Combo}" Width="240" IsEditable="True"
+                          VerticalAlignment="Center"/>
+                <Button x:Name="BtnLoadProfile" Style="{StaticResource BtnGhost}" Content="Загрузить" Margin="10,0,0,0"
+                        Click="ApplyProfile_Click"/>
+                <Button x:Name="BtnSaveProfile" Style="{StaticResource BtnGhost}" Content="Сохранить в профиль" Margin="10,0,0,0"
+                        Click="SaveProfile_Click"/>
+              </StackPanel>
+              <StackPanel x:Name="SettingsFields"/>
+              <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                <Button x:Name="BtnApplySettings" Style="{StaticResource BtnAccent}" Content="Применить к сборке"
+                        Click="SaveSettings_Click"/>
+                <TextBlock x:Name="SettingsMsg" Margin="14,0,0,0" VerticalAlignment="Center"
+                           Style="{StaticResource Muted}"/>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- подвал -->
+    <TextBlock x:Name="FooterVersion" Grid.Row="1" Margin="28,0,28,12" Style="{StaticResource Muted}" FontSize="11"
+               Text="GOST · v1.0.0"/>
+  </Grid>
+</Window>
