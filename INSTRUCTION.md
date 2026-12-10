@@ -1,9 +1,8 @@
-# Инструкция для ИИ-агентов: GOST_EXE — генератор отчётов по ГОСТ
+# Инструкция для ИИ-агентов: GOST — генератор отчётов по ГОСТ
 
-`C:\GOST_EXE` — портативный генератор лабораторных отчётов: Markdown → DOCX + PDF.
-Это дубликат `C:\GOST` с GUI-обёрткой: вместо `.bat`-лендеров один `GOST.exe`
-(C# WPF, .NET Framework 4.8) — интерфейс на двойной клик и CLI для агентов.
-Движок тот же: `internal\build_gost.ps1` + `add_titlepage.py` + `export_word_pdf.ps1`.
+`C:\work\GOST` — портативный генератор лабораторных отчётов: Markdown → DOCX + PDF.
+Один `GOST.exe` (C# WPF, .NET Framework 4.8) — интерфейс на двойной клик и CLI для агентов.
+Движок: `internal\build_gost.ps1` + `add_titlepage.py` + `export_word_pdf.ps1`.
 Папку можно переносить на любой ПК с Win10/11 целиком — всё встроено
 (`internal\bin\pandoc.exe`, `internal\python\`, шаблон, эмблема).
 
