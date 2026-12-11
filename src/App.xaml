@@ -5,32 +5,43 @@
   <Application.Resources>
     <ResourceDictionary>
 
-      <!-- палитра -->
-      <Color x:Key="BgColor">#131318</Color>
-      <SolidColorBrush x:Key="Bg" Color="#131318"/>
-      <SolidColorBrush x:Key="CardBrush" Color="#1C1D25"/>
-      <SolidColorBrush x:Key="CardBorder" Color="#262733"/>
-      <SolidColorBrush x:Key="Field" Color="#15161C"/>
-      <SolidColorBrush x:Key="FieldBorder" Color="#2C2D3A"/>
-      <SolidColorBrush x:Key="Fg" Color="#ECECF1"/>
-      <SolidColorBrush x:Key="MutedBrush" Color="#8B8C99"/>
-      <SolidColorBrush x:Key="Accent" Color="#5B7CFA"/>
-      <SolidColorBrush x:Key="AccentHover" Color="#7A93FB"/>
+      <!-- палитра: глубокий графит + кобальтовый акцент (2026) -->
+      <Color x:Key="BgColor">#0B0C10</Color>
+      <SolidColorBrush x:Key="Bg" Color="#0B0C10"/>
+      <SolidColorBrush x:Key="CardBrush" Color="#12141C"/>
+      <SolidColorBrush x:Key="CardBorder" Color="#1F2230"/>
+      <SolidColorBrush x:Key="Field" Color="#0D0E14"/>
+      <SolidColorBrush x:Key="FieldBorder" Color="#242736"/>
+      <SolidColorBrush x:Key="Fg" Color="#F3F4F6"/>
+      <SolidColorBrush x:Key="MutedBrush" Color="#888D9E"/>
+      <SolidColorBrush x:Key="SubtleBrush" Color="#5B6070"/>
+      <SolidColorBrush x:Key="Accent" Color="#647BFF"/>
+      <SolidColorBrush x:Key="AccentHover" Color="#7B8FFF"/>
       <SolidColorBrush x:Key="Ok" Color="#34D399"/>
       <SolidColorBrush x:Key="Err" Color="#F87171"/>
+
+      <LinearGradientBrush x:Key="AccentGrad" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#6E84FF" Offset="0"/>
+        <GradientStop Color="#5368E8" Offset="1"/>
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="AccentGradHover" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#8194FF" Offset="0"/>
+        <GradientStop Color="#6378F2" Offset="1"/>
+      </LinearGradientBrush>
 
       <FontFamily x:Key="UiFont">Segoe UI</FontFamily>
 
       <!-- текст -->
       <Style x:Key="H2" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource Fg}"/>
-        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="FontSize" Value="14.5"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       </Style>
       <Style x:Key="Muted" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
         <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="LineHeight" Value="18"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       </Style>
@@ -38,7 +49,7 @@
         <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
-        <Setter Property="Margin" Value="0,0,10,0"/>
+        <Setter Property="Margin" Value="0,0,12,0"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       </Style>
 
@@ -48,14 +59,16 @@
         <Setter Property="BorderBrush" Value="{StaticResource CardBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="14"/>
-        <Setter Property="Padding" Value="20,16"/>
+        <Setter Property="Padding" Value="22,18"/>
         <Setter Property="Margin" Value="0,0,0,14"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
       </Style>
 
       <!-- кнопки -->
       <Style x:Key="BtnAccent" TargetType="Button">
         <Setter Property="Foreground" Value="White"/>
-        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
         <Setter Property="Padding" Value="18,10"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -63,16 +76,20 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="bd" Background="{StaticResource Accent}" CornerRadius="10"
+              <Border x:Name="bd" Background="{StaticResource AccentGrad}" CornerRadius="9"
+                      BorderBrush="#8FA2FF" BorderThickness="0,1,0,0"
                       Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="bd" Property="Background" Value="{StaticResource AccentHover}"/>
+                  <Setter TargetName="bd" Property="Background" Value="{StaticResource AccentGradHover}"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="bd" Property="Opacity" Value="0.88"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                  <Setter TargetName="bd" Property="Opacity" Value="0.45"/>
+                  <Setter TargetName="bd" Property="Opacity" Value="0.4"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -82,25 +99,30 @@
 
       <Style x:Key="BtnGhost" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource Fg}"/>
-        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-        <Setter Property="Padding" Value="18,10"/>
+        <Setter Property="Padding" Value="16,10"/>
         <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="bd" Background="Transparent" CornerRadius="10"
+              <Border x:Name="bd" Background="#171923" CornerRadius="9"
                       BorderBrush="{StaticResource FieldBorder}" BorderThickness="1"
                       Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="bd" Property="Background" Value="#22232E"/>
-                  <Setter TargetName="bd" Property="BorderBrush" Value="#3A3B4A"/>
+                  <Setter TargetName="bd" Property="Background" Value="#1E2130"/>
+                  <Setter TargetName="bd" Property="BorderBrush" Value="#363B52"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="bd" Property="Background" Value="#141620"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                  <Setter TargetName="bd" Property="Opacity" Value="0.45"/>
+                  <Setter TargetName="bd" Property="Opacity" Value="0.4"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -114,16 +136,20 @@
         <Setter Property="CaretBrush" Value="{StaticResource Fg}"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-        <Setter Property="Padding" Value="10,7"/>
+        <Setter Property="Padding" Value="11,8"/>
         <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="TextBox">
               <Border x:Name="bd" Background="{StaticResource Field}" CornerRadius="8"
-                      BorderBrush="{StaticResource FieldBorder}" BorderThickness="1">
+                      BorderBrush="{StaticResource FieldBorder}" BorderThickness="1"
+                      SnapsToDevicePixels="True">
                 <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
               </Border>
               <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="bd" Property="BorderBrush" Value="#34384D"/>
+                </Trigger>
                 <Trigger Property="IsKeyboardFocusWithin" Value="True">
                   <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
                 </Trigger>
@@ -145,10 +171,10 @@
               <StackPanel Orientation="Horizontal">
                 <Border x:Name="box" Width="18" Height="18" CornerRadius="5"
                         Background="{StaticResource Field}" BorderBrush="{StaticResource FieldBorder}"
-                        BorderThickness="1" VerticalAlignment="Center">
+                        BorderThickness="1" VerticalAlignment="Center" SnapsToDevicePixels="True">
                   <Path x:Name="tick" Data="M 3.5 8.5 L 7 12 L 14.5 4.5" Stroke="White"
-                        StrokeThickness="2" Visibility="Collapsed"
-                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                        Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
               </StackPanel>
@@ -173,13 +199,15 @@
           <Setter.Value>
             <ControlTemplate TargetType="ToggleButton">
               <Border x:Name="bd" Background="{StaticResource Field}" CornerRadius="8"
-                      BorderBrush="{StaticResource FieldBorder}" BorderThickness="1">
+                      BorderBrush="{StaticResource FieldBorder}" BorderThickness="1"
+                      SnapsToDevicePixels="True">
                 <Path Data="M 0 0 L 4 4 L 8 0" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.5"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"/>
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="bd" Property="BorderBrush" Value="#3A3B4A"/>
+                  <Setter TargetName="bd" Property="BorderBrush" Value="#34384D"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -200,7 +228,7 @@
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="bd" Property="Background" Value="#26273A"/>
+                  <Setter TargetName="bd" Property="Background" Value="#1E2233"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -212,7 +240,7 @@
         <Setter Property="Foreground" Value="{StaticResource Fg}"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-        <Setter Property="Height" Value="34"/>
+        <Setter Property="Height" Value="36"/>
         <Setter Property="ItemContainerStyle" Value="{StaticResource ComboItem}"/>
         <Setter Property="Template">
           <Setter.Value>
@@ -220,20 +248,20 @@
               <Grid>
                 <ToggleButton x:Name="tb" Focusable="False" Style="{StaticResource ComboToggle}"
                               IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
-                <TextBox x:Name="PART_EditableTextBox" Margin="10,0,28,0" VerticalAlignment="Center"
+                <TextBox x:Name="PART_EditableTextBox" Margin="11,0,28,0" VerticalAlignment="Center"
                          Background="Transparent" BorderThickness="0" Foreground="{StaticResource Fg}"
                          CaretBrush="{StaticResource Fg}" FontSize="13" FontFamily="{StaticResource UiFont}"
                          Visibility="Collapsed"
                          Text="{TemplateBinding Text}"
                          IsReadOnly="{TemplateBinding IsReadOnly}"/>
-                <ContentPresenter x:Name="cp" Margin="10,0,28,0" VerticalAlignment="Center"
+                <ContentPresenter x:Name="cp" Margin="11,0,28,0" VerticalAlignment="Center"
                                   IsHitTestVisible="False"
                                   Content="{TemplateBinding SelectionBoxItem}"
                                   ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
                 <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
                        IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
-                  <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource CardBorder}"
-                          BorderThickness="1" CornerRadius="8" Margin="0,4,0,0"
+                  <Border Background="#161822" BorderBrush="#282C3D"
+                          BorderThickness="1" CornerRadius="9" Margin="0,5,0,0"
                           MinWidth="{TemplateBinding ActualWidth}" MaxHeight="240">
                     <ScrollViewer>
                       <StackPanel IsItemsHost="True" Margin="4"/>
@@ -254,7 +282,7 @@
 
       <!-- скроллбары: тонкие тёмные -->
       <Style TargetType="ScrollBar">
-        <Setter Property="Width" Value="10"/>
+        <Setter Property="Width" Value="8"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Template">
           <Setter.Value>
@@ -265,7 +293,7 @@
                     <Thumb>
                       <Thumb.Template>
                         <ControlTemplate TargetType="Thumb">
-                          <Border Background="#333442" CornerRadius="5" Margin="2"/>
+                          <Border Background="#2A2D3D" CornerRadius="4" Margin="2"/>
                         </ControlTemplate>
                       </Thumb.Template>
                     </Thumb>
@@ -281,7 +309,7 @@
               <ControlTemplate.Triggers>
                 <Trigger Property="Orientation" Value="Horizontal">
                   <Setter Property="Width" Value="Auto"/>
-                  <Setter Property="Height" Value="10"/>
+                  <Setter Property="Height" Value="8"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -289,24 +317,25 @@
         </Setter>
       </Style>
 
-      <!-- заголовок-спойлер с стрелкой -->
+      <!-- заголовок-спойлер со стрелкой (вправо = свёрнут, вниз = развёрнут) -->
       <Style x:Key="SpoilerHeader" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{StaticResource Fg}"/>
-        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="FontSize" Value="14.5"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="ToggleButton">
-              <Border Background="Transparent" Padding="0,4">
+              <Border Background="Transparent" Padding="0,3">
                 <Grid>
-                  <Path x:Name="chev" Data="M 0 0 L 5 5 L 10 0" Stroke="{StaticResource MutedBrush}"
-                        StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  <Path x:Name="chev" Data="M 0 0 L 4.5 4.5 L 0 9" Stroke="{StaticResource MutedBrush}"
+                        StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                        HorizontalAlignment="Left" VerticalAlignment="Center"
                         RenderTransformOrigin="0.5,0.5">
                     <Path.RenderTransform><RotateTransform Angle="0"/></Path.RenderTransform>
                   </Path>
-                  <ContentPresenter Margin="24,0,0,0" VerticalAlignment="Center"/>
+                  <ContentPresenter Margin="20,0,0,0" VerticalAlignment="Center"/>
                 </Grid>
               </Border>
               <ControlTemplate.Triggers>
@@ -314,6 +343,7 @@
                   <Setter TargetName="chev" Property="RenderTransform">
                     <Setter.Value><RotateTransform Angle="90"/></Setter.Value>
                   </Setter>
+                  <Setter TargetName="chev" Property="Stroke" Value="{StaticResource Accent}"/>
                 </Trigger>
                 <Trigger Property="IsMouseOver" Value="True">
                   <Setter Property="Foreground" Value="White"/>
