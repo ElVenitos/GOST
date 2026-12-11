@@ -290,17 +290,20 @@ try {
     # The original XML is kept in $origXml so the flag can be put back below if
     # the Word COM step fails (e.g. no MS Word on this machine) or PDF is skipped.
     $origXml = $null
+    $cleanXml = $null
     $zip = [System.IO.Compression.ZipFile]::Open($out, [System.IO.Compression.ZipArchiveMode]::Update)
     try {
         $entry = $zip.GetEntry('word/document.xml')
         $sr = New-Object System.IO.StreamReader($entry.Open())
         try { $origXml = $sr.ReadToEnd() } finally { $sr.Dispose() }
         if ($origXml.Contains('w:dirty="true"')) {
-            $xmlText = $origXml -replace '\s+w:dirty="true"', ''
+            $cleanXml = $origXml -replace '\s+w:dirty="true"', ''
             $ws = $entry.Open()
             $ws.SetLength(0)
             $sw = New-Object System.IO.StreamWriter($ws, (New-Object System.Text.UTF8Encoding($false)))
-            try { $sw.Write($xmlText); $sw.Flush() } finally { $sw.Dispose() }
+            try { $sw.Write($cleanXml); $sw.Flush() } finally { $sw.Dispose() }
+        } else {
+            $cleanXml = $origXml
         }
     } finally { $zip.Dispose() }
 
@@ -320,27 +323,38 @@ try {
         $pdf = Join-Path $pdfDir ([System.IO.Path]::GetFileNameWithoutExtension($out) + ".pdf")
 
         $ppScript = Join-Path $internal "export_word_pdf.ps1"
-        $ppErr = Join-Path $env:TEMP ("gost_word_err_" + [Guid]::NewGuid().ToString("N") + ".log")
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = "powershell"
+        $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$ppScript`" -Docx `"$out`" -Pdf `"$pdf`""
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardError = $true
+        $psi.RedirectStandardOutput = $true
+        $pp = [System.Diagnostics.Process]::Start($psi)
         try {
-            $pp = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ppScript, '-Docx', $out, '-Pdf', $pdf) -PassThru -NoNewWindow -RedirectStandardError $ppErr
+            $errTask = $pp.StandardError.ReadToEndAsync()
+            $outTask = $pp.StandardOutput.ReadToEndAsync()
             if (-not $pp.WaitForExit(120000)) {
                 try { $pp.Kill() } catch { }
                 if (Test-Path -LiteralPath $pdf) { try { Remove-Item -LiteralPath $pdf -Force -ErrorAction SilentlyContinue } catch { } }
                 Warn "PDF export timed out (Word did not finish); DOCX is ready, PDF missing"
             }
-            elseif ($pp.ExitCode -eq 0 -and (Test-Path -LiteralPath $pdf)) {
-                $wordOk = $true
-            }
             else {
-                if (Test-Path -LiteralPath $ppErr) {
-                    $errTxt = [System.IO.File]::ReadAllText($ppErr, [System.Text.Encoding]::UTF8)
-                    if (-not [string]::IsNullOrWhiteSpace($errTxt)) { Write-RunLog $errTxt }
+                $pp.WaitForExit()
+                $errTxt = $errTask.GetAwaiter().GetResult()
+                $outTxt = $outTask.GetAwaiter().GetResult()
+                if ($pp.ExitCode -eq 0 -and (Test-Path -LiteralPath $pdf)) {
+                    $wordOk = $true
                 }
-                if (Test-Path -LiteralPath $pdf) { try { Remove-Item -LiteralPath $pdf -Force -ErrorAction SilentlyContinue } catch { } }
-                Warn "PDF export failed (MS Word not installed or COM error); DOCX is ready, PDF missing"
+                else {
+                    if (-not [string]::IsNullOrWhiteSpace($errTxt)) { Write-RunLog $errTxt }
+                    if (-not [string]::IsNullOrWhiteSpace($outTxt)) { Write-RunLog $outTxt }
+                    if (Test-Path -LiteralPath $pdf) { try { Remove-Item -LiteralPath $pdf -Force -ErrorAction SilentlyContinue } catch { } }
+                    Warn "PDF export failed (MS Word not installed or COM error); DOCX is ready, PDF missing"
+                }
             }
         } finally {
-            Remove-Item -LiteralPath $ppErr -Force -ErrorAction SilentlyContinue
+            $pp.Dispose()
         }
     }
 
@@ -349,14 +363,21 @@ try {
         # original w:dirty="true" flag back into word/document.xml, so that when the
         # user opens the DOCX manually Word itself offers to update the table of
         # contents instead of showing a stale TOC.
+        # Guard: only restore $origXml if Word did NOT already re-save $out (otherwise
+        # overwriting word/document.xml with pre-Word XML mismatches rIds and corrupts the DOCX).
         if ($origXml -and $origXml.Contains('w:dirty="true"')) {
             $zip = [System.IO.Compression.ZipFile]::Open($out, [System.IO.Compression.ZipArchiveMode]::Update)
             try {
                 $entry = $zip.GetEntry('word/document.xml')
-                $ws = $entry.Open()
-                $ws.SetLength(0)
-                $sw = New-Object System.IO.StreamWriter($ws, (New-Object System.Text.UTF8Encoding($false)))
-                try { $sw.Write($origXml); $sw.Flush() } finally { $sw.Dispose() }
+                $curXml = $null
+                $sr = New-Object System.IO.StreamReader($entry.Open())
+                try { $curXml = $sr.ReadToEnd() } finally { $sr.Dispose() }
+                if ($curXml -eq $cleanXml) {
+                    $ws = $entry.Open()
+                    $ws.SetLength(0)
+                    $sw = New-Object System.IO.StreamWriter($ws, (New-Object System.Text.UTF8Encoding($false)))
+                    try { $sw.Write($origXml); $sw.Flush() } finally { $sw.Dispose() }
+                }
             } finally { $zip.Dispose() }
         }
         if (-not $NoPdf) {
