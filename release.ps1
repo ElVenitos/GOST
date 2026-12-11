@@ -24,9 +24,9 @@ Write-Host ("version -> " + $Version)
 
 # 2) зависимости + сборка
 & (Join-Path $root "internal\fetch-deps.ps1")
-if ($LASTEXITCODE -ne 0) { throw "fetch-deps failed (exit $LASTEXITCODE)" }
+if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "fetch-deps failed (exit $LASTEXITCODE)" }
 & (Join-Path $root "src\build_exe.ps1")
-if ($LASTEXITCODE -ne 0) { throw "build_exe failed (exit $LASTEXITCODE)" }
+if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "build_exe failed (exit $LASTEXITCODE)" }
 
 # 2b) приёмочный smoke-тест: битая сборка не должна уйти в релиз
 & (Join-Path $root "tests\smoke.ps1")

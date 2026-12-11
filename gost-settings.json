@@ -16,5 +16,6 @@
     "city": "Нижний Новгород",
     "year": "2026",
     "emblem": "internal\\emblem.png"
-  }
+  },
+  "pdf": true
 }
