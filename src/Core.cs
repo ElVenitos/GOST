@@ -244,18 +244,66 @@ namespace GostApp
             WriteJsonFile(ProfilesPath, profiles);
         }
 
+        // Delete a profile by name. Returns false if the profile does not exist.
+        public static bool DeleteProfile(string name)
+        {
+            Dictionary<string, object> p = LoadProfiles();
+            Dictionary<string, object> prof = FindProfile(p, name);
+            if (prof == null) return false;
+            // массив приходит как Object[] (фиксированный размер): пересобираем список без него
+            object list;
+            List<object> arr = new List<object>();
+            bool removed = false;
+            if (p.TryGetValue("profiles", out list) && list is IList)
+                foreach (object o in (IList)list)
+                {
+                    if (!removed && ReferenceEquals(o, prof)) { removed = true; continue; }
+                    arr.Add(o);
+                }
+            p["profiles"] = arr;
+            object act;
+            if (p.TryGetValue("active", out act) && string.Equals(Convert.ToString(act), name, StringComparison.Ordinal))
+                p["active"] = "";
+            WriteJsonFile(ProfilesPath, p);
+            return true;
+        }
+
         // ---------- build ----------
+
+        static string QuoteArg(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "\"\"";
+            StringBuilder sb = new StringBuilder("\"");
+            int slashes = 0;
+            foreach (char c in s)
+            {
+                if (c == '\\') { slashes++; continue; }
+                if (c == '"')
+                {
+                    sb.Append('\\', slashes * 2 + 1).Append('"');
+                    slashes = 0;
+                }
+                else
+                {
+                    if (slashes > 0) { sb.Append('\\', slashes); slashes = 0; }
+                    sb.Append(c);
+                }
+            }
+            if (slashes > 0) sb.Append('\\', slashes * 2);
+            sb.Append('"');
+            return sb.ToString();
+        }
 
         public static BuildResult RunBuild(string inputFile, bool fromClipboard, bool noPdf, bool echo, bool noTitlepage)
         {
             string resultJson = Path.Combine(Path.GetTempPath(), "gost_result_" + Guid.NewGuid().ToString("N") + ".json");
             StringBuilder args = new StringBuilder();
-            args.Append("-NoProfile -ExecutionPolicy Bypass -File \"").Append(BuildScript).Append("\" ");
+            args.Append("-NoProfile -ExecutionPolicy Bypass -File ").Append(QuoteArg(BuildScript)).Append(' ');
             if (fromClipboard) args.Append("-FromClipboard ");
-            else if (!string.IsNullOrEmpty(inputFile)) args.Append("-InputFile \"").Append(inputFile).Append("\" ");
+            else if (!string.IsNullOrEmpty(inputFile)) args.Append("-InputFile ").Append(QuoteArg(inputFile)).Append(' ');
             if (noPdf) args.Append("-NoPdf ");
             if (noTitlepage) args.Append("-NoTitlepage ");
-            args.Append("-ResultJson \"").Append(resultJson).Append("\"");
+            args.Append("-ResultJson ").Append(QuoteArg(resultJson));
 
             BuildResult r = RunPs(args.ToString(), echo);
             try
@@ -292,26 +340,27 @@ namespace GostApp
         static BuildResult RunPs(string psArgs, bool echo)
         {
             BuildResult r = new BuildResult();
-            Process p = new Process();
-            p.StartInfo.FileName = "powershell.exe";
-            p.StartInfo.Arguments = psArgs;
-            p.StartInfo.UseShellExecute = false;
-            p.StartInfo.CreateNoWindow = true;
-            p.StartInfo.RedirectStandardOutput = true;
-            p.StartInfo.RedirectStandardError = true;
-            StringBuilder outBuf = new StringBuilder();
-            StringBuilder errBuf = new StringBuilder();
-            p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) { outBuf.AppendLine(e.Data); if (echo) Console.Out.WriteLine(e.Data); } };
-            p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) errBuf.AppendLine(e.Data); };
-            p.Start();
-            p.BeginOutputReadLine();
-            p.BeginErrorReadLine();
-            p.WaitForExit();
-            p.WaitForExit(); // flush async readers
-            r.ExitCode = p.ExitCode;
-            r.Stdout = outBuf.ToString();
-            string err = errBuf.ToString();
-            if (err.Length > 0 && r.ExitCode != 0) r.Warnings.Add("stderr: " + err.Trim());
+            using (Process p = new Process())
+            {
+                p.StartInfo.FileName = "powershell.exe";
+                p.StartInfo.Arguments = psArgs;
+                p.StartInfo.UseShellExecute = false;
+                p.StartInfo.CreateNoWindow = true;
+                p.StartInfo.RedirectStandardOutput = true;
+                p.StartInfo.RedirectStandardError = true;
+                StringBuilder outBuf = new StringBuilder();
+                StringBuilder errBuf = new StringBuilder();
+                p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) { outBuf.AppendLine(e.Data); if (echo) Console.Out.WriteLine(e.Data); } };
+                p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) errBuf.AppendLine(e.Data); };
+                p.Start();
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                p.WaitForExit();
+                r.ExitCode = p.ExitCode;
+                r.Stdout = outBuf.ToString();
+                string err = errBuf.ToString();
+                if (err.Length > 0 && r.ExitCode != 0) r.Warnings.Add("stderr: " + err.Trim());
+            }
             return r;
         }
 
@@ -519,8 +568,8 @@ namespace GostApp
             {
                 if (r.Ok)
                 {
-                    Console.WriteLine("Готово: " + r.Docx);
-                    if (!string.IsNullOrEmpty(r.Pdf)) Console.WriteLine("PDF: " + r.Pdf);
+                    Console.WriteLine("Готово: " + finalDocx);
+                    if (!string.IsNullOrEmpty(finalPdf)) Console.WriteLine("PDF: " + finalPdf);
                     foreach (string w in r.Warnings) Console.WriteLine("WARNING: " + w);
                 }
                 else
@@ -545,29 +594,29 @@ namespace GostApp
             string t = val.Trim();
             if (string.Equals(t, "true", StringComparison.OrdinalIgnoreCase)) return true;
             if (string.Equals(t, "false", StringComparison.OrdinalIgnoreCase)) return false;
-            long l;
-            if (long.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out l)) return l;
             return val;
         }
 
         static int CliSettings(string[] args)
         {
-            if (args.Length < 2) { Console.Error.WriteLine("settings: покажите|set|profiles|use|delete"); return 2; }
+            if (args.Length < 2) { Console.Error.WriteLine("settings: show|set|profiles|use|delete"); return 2; }
             string sub = args[1].ToLowerInvariant();
             bool json = HasArg(args, "--json");
             if (sub == "show")
             {
-                Dictionary<string, object> s = LoadSettings();
-                if (json) Console.WriteLine(PrettyJson(s));
-                else Console.WriteLine(PrettyJson(s));
+                Console.WriteLine(PrettyJson(LoadSettings()));
                 return 0;
             }
             if (sub == "set")
             {
-                if (args.Length < 4) { Console.Error.WriteLine("settings set <ключ> <значение>"); return 2; }
+                List<string> valParts = new List<string>();
+                for (int i = 3; i < args.Length; i++)
+                    if (!string.Equals(args[i], "--json", StringComparison.OrdinalIgnoreCase))
+                        valParts.Add(args[i]);
+                if (args.Length < 4 || valParts.Count == 0) { Console.Error.WriteLine("settings set <ключ> <значение>"); return 2; }
                 string key = args[2];
                 // значение может содержать пробелы: склеиваем все остальные аргументы
-                string val = string.Join(" ", args, 3, args.Length - 3);
+                string val = string.Join(" ", valParts.ToArray());
                 object typedVal = CoerceValue(val);
                 Dictionary<string, object> s = LoadSettings();
                 if (key.IndexOf('.') >= 0)
@@ -619,28 +668,11 @@ namespace GostApp
             {
                 if (args.Length < 3) { Console.Error.WriteLine("settings delete <имя>"); return 2; }
                 string name = args[2];
-                Dictionary<string, object> p = LoadProfiles();
-                Dictionary<string, object> prof = FindProfile(p, name);
-                if (prof == null) { Console.Error.WriteLine("Профиль не найден: " + name); return 2; }
-                // массив приходит как Object[] (фиксированный размер): пересобираем список без него
-                object list;
-                List<object> arr = new List<object>();
-                bool removed = false;
-                if (p.TryGetValue("profiles", out list) && list is IList)
-                    foreach (object o in (IList)list)
-                    {
-                        if (!removed && ReferenceEquals(o, prof)) { removed = true; continue; }
-                        arr.Add(o);
-                    }
-                p["profiles"] = arr;
-                object act;
-                if (p.TryGetValue("active", out act) && string.Equals(Convert.ToString(act), name, StringComparison.Ordinal))
-                    p["active"] = "";
-                WriteJsonFile(ProfilesPath, p);
+                if (!DeleteProfile(name)) { Console.Error.WriteLine("Профиль не найден: " + name); return 2; }
                 Console.WriteLine("Профиль удалён: " + name);
                 return 0;
             }
-            Console.Error.WriteLine("settings: покажите|set|profiles|use|delete");
+            Console.Error.WriteLine("settings: show|set|profiles|use|delete");
             return 2;
         }
 

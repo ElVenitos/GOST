@@ -19,9 +19,18 @@ try {
     $doc.Save()
     $doc.SaveAs2($Pdf, 17) | Out-Null
     $doc.Close($false)
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc)
     $doc = $null
 }
 finally {
-    if ($doc) { try { $doc.Close($false) } catch { } }
-    try { $word.Quit() } catch { }
+    if ($doc) {
+        try { $doc.Close($false) } catch { }
+        try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc) } catch { }
+    }
+    if ($word) {
+        try { $word.Quit() } catch { }
+        try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($word) } catch { }
+    }
+    [GC]::Collect()
+    [GC]::WaitForPendingFinalizers()
 }

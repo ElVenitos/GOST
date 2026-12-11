@@ -1,4 +1,4 @@
-# release.ps1 — полный цикл релиза GOST.
+﻿# release.ps1 — полный цикл релиза GOST.
 #   1) поднимает версию в src\AssemblyInfo.cs
 #   2) собирает GOST.exe (src\build_exe.ps1)
 #   3) пакует portable-архив dist\GOST-<версия>-portable.zip
@@ -10,14 +10,15 @@ param(
     [string]$Notes = ""
 )
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
 # 1) версия в AssemblyInfo.cs
 $ai = Join-Path $root "src\AssemblyInfo.cs"
 $txt = Get-Content $ai -Raw -Encoding UTF8
-$txt = $txt -replace 'AssemblyVersion\("[^"]+"\)', ('AssemblyVersion("' + $Version + '"')
-$txt = $txt -replace 'AssemblyFileVersion\("[^"]+"\)', ('AssemblyFileVersion("' + $Version + '"')
+$txt = $txt -replace 'AssemblyVersion\("[^"]+"\)', ('AssemblyVersion("' + $Version + '")')
+$txt = $txt -replace 'AssemblyFileVersion\("[^"]+"\)', ('AssemblyFileVersion("' + $Version + '")')
 Set-Content $ai $txt -Encoding UTF8 -NoNewline
 Write-Host ("version -> " + $Version)
 
@@ -34,6 +35,7 @@ $stage = Join-Path $dist "stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage | Out-Null
 robocopy $root $stage /E /XD "$root\src\obj" "$root\internal\figures" "$root\result_docx" "$root\result_pdf" "$root\dist" "$root\.git" /XF "last_run.log" "input.md" "~$*" "full*.png" "capture.ps1" | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy failed (exit $LASTEXITCODE)" }
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
 Remove-Item $stage -Recurse -Force
 Write-Host ("zip: " + $zip + " (" + [Math]::Round((Get-Item $zip).Length / 1MB, 1) + " MB)")

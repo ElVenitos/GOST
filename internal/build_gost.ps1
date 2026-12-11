@@ -145,21 +145,8 @@ function Clean-MarkdownText {
             $outLines.Add($line)
             continue
         }
-        if (-not $inFence) {
-            $isYamlStart = ($i -eq 0 -and $line -match '^\s*---\s*$')
-            if (-not $isYamlStart -and $line -match '^\s*([-*_])(\s*\1){2,}\s*$') {
-                if ($i -gt 0 -and $lines[0] -match '^\s*---\s*$') {
-                    $seenYamlEnd = $false
-                    for ($j = 1; $j -lt $i; $j++) {
-                        if ($lines[$j] -match '^\s*(---|\.\.\.)\s*$') { $seenYamlEnd = $true; break }
-                    }
-                    if (-not $seenYamlEnd) {
-                        $outLines.Add($line)
-                        continue
-                    }
-                }
-                continue
-            }
+        if (-not $inFence -and $line -match '^\s*([-*_])(\s*\1){2,}\s*$') {
+            continue
         }
         $outLines.Add($line)
     }
@@ -167,16 +154,17 @@ function Clean-MarkdownText {
     return ($outLines -join "`r`n")
 }
 
+$src = $null
 try {
     if ($FromClipboard) {
-        $raw = Get-Clipboard -Raw
+        $raw = Get-Clipboard -Raw -ErrorAction Stop
         if ([string]::IsNullOrWhiteSpace($raw)) {
             Warn "Clipboard is empty!"
             Write-ResultJson $false "" ""
             exit 1
         }
         $cleaned = Clean-MarkdownText $raw
-        $src = Join-Path $env:TEMP ("ai_report_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".md")
+        $src = Join-Path $env:TEMP ("ai_report_" + [Guid]::NewGuid().ToString("N") + ".md")
         [System.IO.File]::WriteAllText($src, $cleaned, [System.Text.UTF8Encoding]::new($false))
         $resourcePath = $internal
     }
@@ -184,6 +172,11 @@ try {
         $srcOrig = if ([string]::IsNullOrWhiteSpace($InputFile)) {
             Join-Path $internal "input.md"
         } else {
+            if (-not (Test-Path -LiteralPath $InputFile)) {
+                Write-Host "File not found: $InputFile" -ForegroundColor Red
+                Write-ResultJson $false "" ""
+                exit 1
+            }
             (Resolve-Path -LiteralPath $InputFile -ErrorAction Stop).Path
         }
 
@@ -197,7 +190,7 @@ try {
         $raw = [System.IO.File]::ReadAllText($srcOrig, [System.Text.Encoding]::UTF8)
         $cleaned = Clean-MarkdownText $raw
 
-        $src = Join-Path $env:TEMP ("gost_src_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".md")
+        $src = Join-Path $env:TEMP ("gost_src_" + [Guid]::NewGuid().ToString("N") + ".md")
         [System.IO.File]::WriteAllText($src, $cleaned, [System.Text.UTF8Encoding]::new($false))
         $resourcePath = "$srcFolder;$internal"
     }
@@ -231,8 +224,9 @@ try {
     if ($pandocOut) {
         Write-RunLog $pandocOut
         $pandocOut | ForEach-Object {
-            Write-Host $_
-            if ($_ -is [string] -and $_ -match '^\[WARNING\]') { $script:WarnList.Add($_) }
+            $line = $_.ToString()
+            Write-Host $line
+            if ($line -match '^\[WARNING\]') { $script:WarnList.Add($line) }
         }
     } else {
         Write-RunLog "OK: $out"
@@ -274,7 +268,10 @@ try {
             $env:PYTHONIOENCODING = "utf-8"
             $tpOut = & $pyExe $tpScript $out $settingsFile 2>&1
             $tpCode = $LASTEXITCODE
-            if ($tpOut) { $tpOut | ForEach-Object { Write-Host $_ } }
+            if ($tpOut) {
+                Write-RunLog $tpOut
+                $tpOut | ForEach-Object { Write-Host $_.ToString() }
+            }
             if ($tpCode -ne 0) {
                 Warn "titlepage insertion failed (exit $tpCode)"
             }
@@ -291,13 +288,13 @@ try {
     try {
         $entry = $zip.GetEntry('word/document.xml')
         $sr = New-Object System.IO.StreamReader($entry.Open())
-        $origXml = $sr.ReadToEnd(); $sr.Close()
+        try { $origXml = $sr.ReadToEnd() } finally { $sr.Dispose() }
         if ($origXml.Contains('w:dirty="true"')) {
-            $xmlText = $origXml -replace ' w:dirty="true"', ''
+            $xmlText = $origXml -replace '\s+w:dirty="true"', ''
             $ws = $entry.Open()
             $ws.SetLength(0)
             $sw = New-Object System.IO.StreamWriter($ws, (New-Object System.Text.UTF8Encoding($false)))
-            $sw.Write($xmlText); $sw.Flush(); $sw.Close()
+            try { $sw.Write($xmlText); $sw.Flush() } finally { $sw.Dispose() }
         }
     } finally { $zip.Dispose() }
 
@@ -312,22 +309,32 @@ try {
     }
     else {
         if (-not (Test-Path -LiteralPath $pdfDir)) {
-            New-Item -ItemType Directory -Path $pdfDir -Force | Out-Null
+            New-Item -ItemType Directory -Path $pdfDir -Force -ErrorAction Stop | Out-Null
         }
         $pdf = Join-Path $pdfDir ([System.IO.Path]::GetFileNameWithoutExtension($out) + ".pdf")
 
         $ppScript = Join-Path $internal "export_word_pdf.ps1"
-        $pp = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ppScript, '-Docx', $out, '-Pdf', $pdf) -PassThru -NoNewWindow
-        if (-not $pp.WaitForExit(120000)) {
-            try { $pp.Kill() } catch { }
-            if (Test-Path -LiteralPath $pdf) { try { Remove-Item -LiteralPath $pdf -Force -ErrorAction SilentlyContinue } catch { } }
-            Warn "PDF export timed out (Word did not finish); DOCX is ready, PDF missing"
-        }
-        elseif (Test-Path -LiteralPath $pdf) {
-            $wordOk = $true
-        }
-        else {
-            Warn "PDF export failed (MS Word not installed or COM error); DOCX is ready, PDF missing"
+        $ppErr = Join-Path $env:TEMP ("gost_word_err_" + [Guid]::NewGuid().ToString("N") + ".log")
+        try {
+            $pp = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ppScript, '-Docx', $out, '-Pdf', $pdf) -PassThru -NoNewWindow -RedirectStandardError $ppErr
+            if (-not $pp.WaitForExit(120000)) {
+                try { $pp.Kill() } catch { }
+                if (Test-Path -LiteralPath $pdf) { try { Remove-Item -LiteralPath $pdf -Force -ErrorAction SilentlyContinue } catch { } }
+                Warn "PDF export timed out (Word did not finish); DOCX is ready, PDF missing"
+            }
+            elseif ($pp.ExitCode -eq 0 -and (Test-Path -LiteralPath $pdf)) {
+                $wordOk = $true
+            }
+            else {
+                if (Test-Path -LiteralPath $ppErr) {
+                    $errTxt = [System.IO.File]::ReadAllText($ppErr, [System.Text.Encoding]::UTF8)
+                    if (-not [string]::IsNullOrWhiteSpace($errTxt)) { Write-RunLog $errTxt }
+                }
+                if (Test-Path -LiteralPath $pdf) { try { Remove-Item -LiteralPath $pdf -Force -ErrorAction SilentlyContinue } catch { } }
+                Warn "PDF export failed (MS Word not installed or COM error); DOCX is ready, PDF missing"
+            }
+        } finally {
+            Remove-Item -LiteralPath $ppErr -Force -ErrorAction SilentlyContinue
         }
     }
 
@@ -343,7 +350,7 @@ try {
                 $ws = $entry.Open()
                 $ws.SetLength(0)
                 $sw = New-Object System.IO.StreamWriter($ws, (New-Object System.Text.UTF8Encoding($false)))
-                $sw.Write($origXml); $sw.Flush(); $sw.Close()
+                try { $sw.Write($origXml); $sw.Flush() } finally { $sw.Dispose() }
             } finally { $zip.Dispose() }
         }
         if (-not $NoPdf) {
@@ -362,4 +369,9 @@ catch {
     Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
     Write-ResultJson $false "" ""
     exit 1
+}
+finally {
+    if ($src -and (Test-Path -LiteralPath $src)) {
+        Remove-Item -LiteralPath $src -Force -ErrorAction SilentlyContinue
+    }
 }

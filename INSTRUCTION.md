@@ -1,7 +1,7 @@
-﻿# Инструкция для ИИ-агентов: GOST — генератор отчётов по ГОСТ
+﻿# Инструкция для ИИ-агентов (разработка): GOST — генератор отчётов по ГОСТ
 
-`G:\LLMmodels\work\GOST` — портативный генератор лабораторных отчётов: Markdown → DOCX + PDF.
-Один `GOST.exe` (C# WPF, .NET Framework 4.8) — интерфейс на двойной клик и CLI для агентов.
+Портативный генератор лабораторных отчётов: `Markdown → DOCX + PDF`.
+Один `GOST.exe` (C# WPF, .NET Framework 4.8, `x64`) — GUI на двойной клик и CLI для агентов.
 Движок: `internal\build_gost.ps1` + `add_titlepage.py` + `export_word_pdf.ps1`.
 Папку можно переносить на любой ПК с Win10/11 целиком — всё встроено
 (`internal\bin\pandoc.exe`, `internal\python\`, шаблон, эмблема).
@@ -14,9 +14,9 @@
 зона перетаскивания; выбор файла и дроп запускают сборку автоматически) →
 «Результат» (появляется после сборки: пути, кнопки «Открыть DOCX»/
 «Открыть PDF»/«Открыть папку») → «Параметры сборки» (галки «Также собрать
-PDF» и «Вставлять титульный лист») → спойлер «Настройки титульного листа»
-(поля + профили: «Загрузить», «Сохранить в профиль», «Применить к сборке»).
-Подвал — «GOST · v1.0.0» (версия берётся из AssemblyVersion).
+PDF» и «Вставлять титульный лист» — состояние последней сразу сохраняется в `gost-settings.json`) → спойлер «Настройки титульного листа»
+(поля + профили: «Загрузить», «Сохранить в профиль», «Удалить», «Применить к сборке»).
+Подвал — «GOST · v<версия>» (версия берётся из AssemblyVersion).
 
 **С аргументами** → CLI (вывод в родительскую консоль, блок не отсоединяется):
 
@@ -74,7 +74,7 @@ GOST.exe help
 - `gost-profiles.json` — профили титульного листа (`active` + массив профилей).
   GUI материализует профиль в плоские поля; `settings use` — то же из CLI.
 - `internal\build_gost.ps1` — движок. Параметры: `-InputFile`, `-FromClipboard`,
-  `-NoPdf`, `-ResultJson <путь>` (пишет тот же JSON, что и `--json`).
+  `-NoPdf`, `-NoTitlepage`, `-ResultJson <путь>` (пишет тот же JSON, что и `--json`).
 - `internal\last_run.log` — лог последнего запуска (UTF-8 без BOM).
 - `result_docx\`, `result_pdf\` — выходы; имя `otchet_ГГГГ-ММ-ДД_ЧЧ-ММ-СС`.
 - `src\` — исходники GUI: `GOST.csproj`, `App.xaml(.cs)`, `MainWindow.xaml(.cs)`,
@@ -82,8 +82,8 @@ GOST.exe help
 - `test_report.md` — пример отчёта для Smoke-теста.
 
 Пересборка exe: `powershell -NoProfile -ExecutionPolicy Bypass -File src\build_exe.ps1`
-(системный MSBuild v4.0.30319; `OutputType=WinExe`; предупреждения
-MSB3644/MSB3270 безвредны).
+(системный MSBuild v4.0.30319; `OutputType=WinExe`, `PlatformTarget=x64`; предупреждение
+`MSB3644` безвредно).
 
 ## Правила Markdown (как в C:\GOST)
 
@@ -118,9 +118,9 @@ MSB3644/MSB3270 безвредны).
 - [ ] Сборка без WARNING о картинках; коды выхода 0/1/2 соблюдены.
 ## Репозиторий и релизы
 
-- GitHub: https://github.com/KulaginVI/GOST (ветка main), релизы — на странице Releases.
-- Релиз: `powershell -File release.ps1 -Version X.Y.Z` — поднимает версию в AssemblyInfo,
+- GitHub: https://github.com/ElVenitos/GOST (ветка `main`), релизы — на странице Releases.
+- Релиз: `powershell -NoProfile -ExecutionPolicy Bypass -File release.ps1 -Version X.Y.Z` — поднимает версию в AssemblyInfo,
   собирает exe, пакует `dist\GOST-<версия>-portable.zip`, ставит тег и создаёт GitHub-релиз через gh.
 - Сборка из исходников: `internal\fetch-deps.ps1` (докачает pandoc/python) + `src\build_exe.ps1`.
-- Документация: README.md (витрина репо), AGENT.md (для ИИ-агентов, с готовым промптом),
+- Документация: `README.md` (витрина репо), `AGENT.md` (для ИИ-агентов),
   КАК_ПОЛЬЗОВАТЬСЯ.txt (для людей), этот файл (для агентов-разработчиков).

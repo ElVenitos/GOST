@@ -36,14 +36,11 @@ namespace GostApp
             new FieldDef { Key = "year",        Label = "Год",                   Required = false },
         };
 
-        const string TocKey = "toc_title";
-
         Dictionary<string, TextBox> _inputs = new Dictionary<string, TextBox>();
         string _droppedFile = "";
         BuildResult _last;
         bool _busy;
-
-        const string TocTitle = "СОДЕРЖАНИЕ";
+        bool _loading;
 
         public MainWindow()
         {
@@ -81,6 +78,7 @@ namespace GostApp
 
         void OnLoaded(object sender, RoutedEventArgs e)
         {
+            _loading = true;
             try
             {
                 Dictionary<string, object> s = GostCore.LoadSettings();
@@ -91,15 +89,16 @@ namespace GostApp
                     if (tp.TryGetValue(f.Key, out v) && v != null)
                         _inputs[f.Key].Text = Convert.ToString(v);
                 }
-                object toc;
-                if (s.TryGetValue(TocKey, out toc) && toc != null) { /* заголовок оглавления фиксирован */ }
                 object en;
                 if (tp.TryGetValue("enabled", out en) && en is bool) ChkTitle.IsChecked = (bool)en;
             }
             catch (Exception ex)
             {
-                SettingsMsg.Foreground = (Brush)FindResource("Err");
-                SettingsMsg.Text = "Не удалось загрузить настройки: " + ex.Message;
+                SetSettingsMsg("Не удалось загрузить настройки: " + ex.Message, true);
+            }
+            finally
+            {
+                _loading = false;
             }
             RefreshProfiles();
         }
@@ -161,36 +160,33 @@ namespace GostApp
             BtnApplySettings.IsEnabled = !busy;
             BtnLoadProfile.IsEnabled = !busy;
             BtnSaveProfile.IsEnabled = !busy;
+            BtnDeleteProfile.IsEnabled = !busy;
             BuildState.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        void StartBuild(string inputFile, bool fromClipboard)
+        async void StartBuild(string inputFile, bool fromClipboard)
         {
             if (_busy) return;
             SetBusy(true);
             ResultCard.Visibility = Visibility.Collapsed;
             bool wantPdf = ChkPdf.IsChecked == true;
             bool noTitle = ChkTitle.IsChecked != true; // чекбокс «Вставлять титульный лист» управляет сборкой напрямую
-            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
-            Task<BuildResult> t = Task.Run(delegate { return GostCore.RunBuild(inputFile, fromClipboard, !wantPdf, true, noTitle); });
-            t.ContinueWith(delegate(Task<BuildResult> task)
+            Stopwatch sw = Stopwatch.StartNew();
+            try
             {
-                BuildResult r = null;
-                string err = null;
-                try { r = task.Result; }
-                catch (Exception ex) { err = ex.ToString(); }
-                TimeSpan took = sw.Elapsed;
-                Dispatcher.Invoke(delegate {
-                    if (r != null) ShowResult(r, took);
-                    else
-                    {
-                        ResultCard.Visibility = Visibility.Visible;
-                        ResultText.Foreground = (Brush)FindResource("Err");
-                        ResultText.Text = "Сборка завершилась с ошибкой: " + err + "\nЗаняла: " + FormatDuration(took);
-                    }
-                    SetBusy(false);
-                });
-            }, TaskScheduler.FromCurrentSynchronizationContext());
+                BuildResult r = await Task.Run(delegate { return GostCore.RunBuild(inputFile, fromClipboard, !wantPdf, false, noTitle); });
+                ShowResult(r, sw.Elapsed);
+            }
+            catch (Exception ex)
+            {
+                ResultCard.Visibility = Visibility.Visible;
+                ResultText.Foreground = (Brush)FindResource("Err");
+                ResultText.Text = "Сборка завершилась с ошибкой: " + ex.Message + "\nЗаняла: " + FormatDuration(sw.Elapsed);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
         }
 
         void BuildClipboard_Click(object sender, RoutedEventArgs e) { StartBuild("", true); }
@@ -205,11 +201,6 @@ namespace GostApp
                 SetFileSelected(dlg.FileName);
                 StartBuild(dlg.FileName, false);
             }
-        }
-
-        void BuildDropped_Click(object sender, RoutedEventArgs e)
-        {
-            if (!string.IsNullOrEmpty(_droppedFile)) StartBuild(_droppedFile, false);
         }
 
         static string FormatDuration(TimeSpan t)
@@ -252,8 +243,8 @@ namespace GostApp
         {
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                if (files.Length == 1 && files[0].ToLowerInvariant().EndsWith(".md") && !System.IO.Directory.Exists(files[0]))
+                string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length == 1 && files[0].ToLowerInvariant().EndsWith(".md") && !Directory.Exists(files[0]))
                 {
                     e.Effects = DragDropEffects.Copy;
                     DropZone.BorderBrush = (Brush)FindResource("Accent");
@@ -271,7 +262,7 @@ namespace GostApp
             if (string.IsNullOrEmpty(_droppedFile))
             {
                 DropZone.BorderBrush = (Brush)FindResource("FieldBorder");
-                DropHint.Text = "Перетащите .md-файл сюда";
+                DropHint.Text = "Перетащите .md-файл сюда — сборка начнётся сразу";
             }
         }
 
@@ -288,14 +279,37 @@ namespace GostApp
 
         void OnDrop(object sender, DragEventArgs e)
         {
-            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
-            string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-            if (files.Length != 1 || !files[0].ToLowerInvariant().EndsWith(".md") || System.IO.Directory.Exists(files[0])) return;
+            if (_busy || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || files.Length != 1 || !files[0].ToLowerInvariant().EndsWith(".md") || Directory.Exists(files[0])) return;
             SetFileSelected(files[0]);
             StartBuild(files[0], false);
         }
 
         // ---------- настройки ----------
+
+        void ChkTitle_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            try
+            {
+                Dictionary<string, object> s = GostCore.LoadSettings();
+                Dictionary<string, object> tp = GostCore.LoadTitlepage(s);
+                tp["enabled"] = ChkTitle.IsChecked == true;
+                s["titlepage"] = tp;
+                GostCore.WriteJsonFile(GostCore.SettingsPath, s);
+            }
+            catch (Exception ex)
+            {
+                SetSettingsMsg("Ошибка сохранения: " + ex.Message, true);
+            }
+        }
+
+        void SetSettingsMsg(string text, bool isError)
+        {
+            SettingsMsg.Foreground = (Brush)FindResource(isError ? "Err" : "Ok");
+            SettingsMsg.Text = text;
+        }
 
         Dictionary<string, object> CollectFields()
         {
@@ -313,8 +327,7 @@ namespace GostApp
                     missing.Add(f.Label);
             if (missing.Count > 0)
             {
-                SettingsMsg.Foreground = (Brush)FindResource("Err");
-                SettingsMsg.Text = "Заполните: " + string.Join(", ", missing.ToArray());
+                SetSettingsMsg("Заполните: " + string.Join(", ", missing.ToArray()), true);
                 return;
             }
             try
@@ -324,7 +337,9 @@ namespace GostApp
                 foreach (KeyValuePair<string, object> kv in fields) tp[kv.Key] = kv.Value;
                 tp["enabled"] = ChkTitle.IsChecked == true;
                 s["titlepage"] = tp;
-                s[TocKey] = TocTitle;
+                object toc;
+                if (!s.TryGetValue("toc_title", out toc) || string.IsNullOrWhiteSpace(Convert.ToString(toc)))
+                    s["toc_title"] = "СОДЕРЖАНИЕ";
                 GostCore.WriteJsonFile(GostCore.SettingsPath, s);
                 string prof = CmbProfiles.Text;
                 if (!string.IsNullOrEmpty(prof))
@@ -336,31 +351,33 @@ namespace GostApp
                         GostCore.WriteJsonFile(GostCore.ProfilesPath, p);
                     }
                 }
-                SettingsMsg.Foreground = (Brush)FindResource("Ok");
-                SettingsMsg.Text = "Сохранено.";
+                SetSettingsMsg("Сохранено.", false);
             }
             catch (Exception ex)
             {
-                SettingsMsg.Foreground = (Brush)FindResource("Err");
-                SettingsMsg.Text = "Ошибка сохранения: " + ex.Message;
+                SetSettingsMsg("Ошибка сохранения: " + ex.Message, true);
             }
         }
 
         void ApplyProfile_Click(object sender, RoutedEventArgs e)
         {
             string name = CmbProfiles.Text;
-            if (string.IsNullOrEmpty(name)) { SettingsMsg.Text = "Выберите профиль."; return; }
+            if (string.IsNullOrEmpty(name)) { SetSettingsMsg("Выберите профиль.", true); return; }
             Dictionary<string, object> prof = GostCore.FindProfile(GostCore.LoadProfiles(), name);
-            if (prof == null) { SettingsMsg.Text = "Профиль не найден: " + name; return; }
+            if (prof == null) { SetSettingsMsg("Профиль не найден: " + name, true); return; }
             foreach (FieldDef f in Fields)
             {
                 object v;
                 _inputs[f.Key].Text = (prof.TryGetValue(f.Key, out v) && v != null) ? Convert.ToString(v) : "";
             }
             object en;
-            if (prof.TryGetValue("enabled", out en) && en is bool) ChkTitle.IsChecked = (bool)en;
-            SettingsMsg.Foreground = (Brush)FindResource("Ok");
-            SettingsMsg.Text = "Профиль «" + name + "» загружен в редактор. Нажмите «Сохранить настройки».";
+            if (prof.TryGetValue("enabled", out en) && en is bool)
+            {
+                _loading = true;
+                try { ChkTitle.IsChecked = (bool)en; }
+                finally { _loading = false; }
+            }
+            SetSettingsMsg("Профиль «" + name + "» загружен в редактор. Нажмите «Применить к сборке».", false);
         }
 
         void SaveProfile_Click(object sender, RoutedEventArgs e)
@@ -368,7 +385,7 @@ namespace GostApp
             string name = CmbProfiles.Text;
             if (string.IsNullOrEmpty(name))
             {
-                SettingsMsg.Text = "Введите имя профиля в списке.";
+                SetSettingsMsg("Введите имя профиля в списке.", true);
                 return;
             }
             try
@@ -377,35 +394,93 @@ namespace GostApp
                 fields["enabled"] = ChkTitle.IsChecked == true;
                 GostCore.SaveProfile(name, fields);
                 RefreshProfiles();
-                SettingsMsg.Foreground = (Brush)FindResource("Ok");
-                SettingsMsg.Text = "Профиль «" + name + "» сохранён.";
+                SetSettingsMsg("Профиль «" + name + "» сохранён.", false);
             }
             catch (Exception ex)
             {
-                SettingsMsg.Text = "Ошибка: " + ex.Message;
+                SetSettingsMsg("Ошибка: " + ex.Message, true);
+            }
+        }
+
+        void DeleteProfile_Click(object sender, RoutedEventArgs e)
+        {
+            string name = CmbProfiles.Text;
+            if (string.IsNullOrEmpty(name))
+            {
+                SetSettingsMsg("Выберите профиль для удаления.", true);
+                return;
+            }
+            try
+            {
+                if (!GostCore.DeleteProfile(name))
+                {
+                    SetSettingsMsg("Профиль не найден: " + name, true);
+                    return;
+                }
+                CmbProfiles.Text = "";
+                RefreshProfiles();
+                SetSettingsMsg("Профиль «" + name + "» удалён.", false);
+            }
+            catch (Exception ex)
+            {
+                SetSettingsMsg("Ошибка удаления: " + ex.Message, true);
             }
         }
 
         // ---------- открытие результатов ----------
 
+        void OpenShell(string fileName, string args)
+        {
+            try
+            {
+                Process p = Process.Start(new ProcessStartInfo(fileName, args ?? "") { UseShellExecute = true });
+                if (p != null) p.Dispose();
+            }
+            catch (Exception ex)
+            {
+                ResultCard.Visibility = Visibility.Visible;
+                ResultText.Foreground = (Brush)FindResource("Err");
+                ResultText.Text = "Не удалось открыть: " + ex.Message;
+            }
+        }
+
         void OpenDocx_Click(object sender, RoutedEventArgs e)
         {
-            if (_last != null && _last.Ok && File.Exists(_last.Docx))
-                Process.Start(new ProcessStartInfo(_last.Docx) { UseShellExecute = true });
+            if (_last == null || string.IsNullOrEmpty(_last.Docx) || !File.Exists(_last.Docx))
+            {
+                ResultCard.Visibility = Visibility.Visible;
+                ResultText.Foreground = (Brush)FindResource("Err");
+                ResultText.Text = "Файл DOCX не найден (возможно, был перемещён или удалён).";
+                return;
+            }
+            OpenShell(_last.Docx, null);
         }
 
         void OpenPdf_Click(object sender, RoutedEventArgs e)
         {
-            if (_last != null && !string.IsNullOrEmpty(_last.Pdf) && File.Exists(_last.Pdf))
-                Process.Start(new ProcessStartInfo(_last.Pdf) { UseShellExecute = true });
+            if (_last == null || string.IsNullOrEmpty(_last.Pdf) || !File.Exists(_last.Pdf))
+            {
+                ResultCard.Visibility = Visibility.Visible;
+                ResultText.Foreground = (Brush)FindResource("Err");
+                ResultText.Text = "Файл PDF не найден (возможно, был перемещён или удалён).";
+                return;
+            }
+            OpenShell(_last.Pdf, null);
         }
 
         void OpenFolder_Click(object sender, RoutedEventArgs e)
         {
-            string target = (_last != null && _last.Ok && File.Exists(_last.Docx))
+            string target = (_last != null && _last.Ok && !string.IsNullOrEmpty(_last.Docx) && File.Exists(_last.Docx))
                 ? _last.Docx
                 : Path.Combine(GostCore.RootDir, "result_docx");
-            Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + target + "\"") { UseShellExecute = true });
+            if (!File.Exists(target) && !Directory.Exists(target))
+            {
+                ResultCard.Visibility = Visibility.Visible;
+                ResultText.Foreground = (Brush)FindResource("Err");
+                ResultText.Text = "Папка результатов не найдена: " + target;
+                return;
+            }
+            OpenShell("explorer.exe", "/select,\"" + target + "\"");
         }
     }
 }

@@ -65,7 +65,7 @@
             <CheckBox x:Name="ChkPdf" Style="{StaticResource Chk}" Margin="0,12,0,0" IsChecked="True"
                       Content="Также собрать PDF (нужен MS Word)"/>
             <CheckBox x:Name="ChkTitle" Style="{StaticResource Chk}" Margin="0,10,0,0" IsChecked="True"
-                      Content="Вставлять титульный лист"/>
+                      Content="Вставлять титульный лист" Checked="ChkTitle_Changed" Unchecked="ChkTitle_Changed"/>
             <TextBlock Margin="0,8,0,0" Style="{StaticResource Muted}"
                        Text="Готовые файлы складываются в папки result_docx и result_pdf рядом с программой."/>
           </StackPanel>
@@ -87,6 +87,8 @@
                         Click="ApplyProfile_Click"/>
                 <Button x:Name="BtnSaveProfile" Style="{StaticResource BtnGhost}" Content="Сохранить в профиль" Margin="10,0,0,0"
                         Click="SaveProfile_Click"/>
+                <Button x:Name="BtnDeleteProfile" Style="{StaticResource BtnGhost}" Content="Удалить" Margin="10,0,0,0"
+                        Click="DeleteProfile_Click"/>
               </StackPanel>
               <StackPanel x:Name="SettingsFields"/>
               <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
