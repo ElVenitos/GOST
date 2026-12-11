@@ -18,7 +18,16 @@
 
 ## 3. Вызов CLI (важно для WinExe)
 
-`GOST.exe` собран как `WinExe`, поэтому при обычном запуске из PowerShell/cmd процесс может не блокировать шелл, а `>` дать пустой файл. Для надёжного перехвата кода возврата и JSON используй `Start-Process`:
+`GOST.exe` собран как `WinExe`, поэтому при обычном запуске из PowerShell/cmd процесс может не блокировать шелл, а `>` дать пустой файл.
+
+**Способ 1 (предпочтительный для сборки):** флаг `--result <файл.json>` — результат кладётся прямо в файл, перехватывать stdout не нужно:
+
+```powershell
+C:\GOST\GOST.exe build --input report.md --no-pdf --result C:\tmp\res.json
+Get-Content C:\tmp\res.json -Encoding UTF8   # тот же JSON, что и --json
+```
+
+**Способ 2 (универсальный):** перехват через `Start-Process`:
 
 ```powershell
 $p = Start-Process C:\GOST\GOST.exe -ArgumentList 'build','--input','report.md','--json' -Wait -PassThru -RedirectStandardOutput out.json
@@ -32,7 +41,9 @@ Get-Content out.json -Encoding UTF8
 ```
 
 Основные команды:
-- `build --input <файл.md>` / `build --clipboard` (флаги: `--no-pdf`, `--no-titlepage`, `--out <папка>`, `--json`)
+- `build --input <файл.md>` / `build --clipboard` (флаги: `--no-pdf`, `--no-titlepage`, `--out <папка>`, `--json`, `--result <файл.json>`, `--profile <имя>`)
+- `check <файл.md> [--json]` — быстрый линтер перед сборкой (кодировка, картинки, одиночные `$...$`, таблицы, незакрытые блоки кода). Коды: 0 — чисто, 1 — найдены проблемы, 2 — ошибка аргументов
+- `--profile <имя>` в `build` — собрать с полями профиля, **не меняя** `gost-settings.json` (замена связке `settings use` + `build`)
 - `settings show`
 - `settings set <ключ> <значение>` (например: `settings set titlepage.work_title "Лабораторная работа №3"`)
 - `settings profiles` / `settings use <имя>` / `settings delete <имя>`

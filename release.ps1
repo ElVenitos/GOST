@@ -1,6 +1,6 @@
 ﻿# release.ps1 — полный цикл релиза GOST.
 #   1) поднимает версию в src\AssemblyInfo.cs
-#   2) собирает GOST.exe (src\build_exe.ps1)
+#   2) собирает GOST.exe (src\build_exe.ps1) + приёмочный тест tests\smoke.ps1
 #   3) пакует portable-архив dist\GOST-<версия>-portable.zip
 #   4) коммит + тег v<версия> + push
 #   5) GitHub-релиз через gh (нужна авторизация: gh auth login)
@@ -24,7 +24,13 @@ Write-Host ("version -> " + $Version)
 
 # 2) зависимости + сборка
 & (Join-Path $root "internal\fetch-deps.ps1")
+if ($LASTEXITCODE -ne 0) { throw "fetch-deps failed (exit $LASTEXITCODE)" }
 & (Join-Path $root "src\build_exe.ps1")
+if ($LASTEXITCODE -ne 0) { throw "build_exe failed (exit $LASTEXITCODE)" }
+
+# 2b) приёмочный smoke-тест: битая сборка не должна уйти в релиз
+& (Join-Path $root "tests\smoke.ps1")
+if ($LASTEXITCODE -ne 0) { throw "smoke tests failed (exit $LASTEXITCODE)" }
 
 # 3) portable-архив (через чистый staging: без obj, figures, логов и временных файлов)
 $dist = Join-Path $root "dist"
@@ -42,13 +48,26 @@ Write-Host ("zip: " + $zip + " (" + [Math]::Round((Get-Item $zip).Length / 1MB, 
 
 # 4) git: коммит, тег, push
 git add -A
+if ($LASTEXITCODE -ne 0) { throw "git add failed (exit $LASTEXITCODE)" }
 git commit -m ("release v" + $Version)
+if ($LASTEXITCODE -ne 0) { throw "git commit failed (exit $LASTEXITCODE)" }
 git tag ("v" + $Version)
+if ($LASTEXITCODE -ne 0) { throw "git tag failed (exit $LASTEXITCODE)" }
 $up = git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>$null
-if ($LASTEXITCODE -ne 0) { git push -u origin main; git push origin ("v" + $Version) }
-else { git push; git push origin ("v" + $Version) }
+if ($LASTEXITCODE -ne 0) {
+    git push -u origin main
+    if ($LASTEXITCODE -ne 0) { throw "git push failed (exit $LASTEXITCODE)" }
+    git push origin ("v" + $Version)
+    if ($LASTEXITCODE -ne 0) { throw "git push (tag) failed (exit $LASTEXITCODE)" }
+} else {
+    git push
+    if ($LASTEXITCODE -ne 0) { throw "git push failed (exit $LASTEXITCODE)" }
+    git push origin ("v" + $Version)
+    if ($LASTEXITCODE -ne 0) { throw "git push (tag) failed (exit $LASTEXITCODE)" }
+}
 
 # 5) GitHub-релиз
 if (-not $Notes) { $Notes = ("Portable-архив GOST " + $Version + ": распакуй и запусти GOST.exe.") }
 gh release create ("v" + $Version) $zip --title ("GOST " + $Version) --notes $Notes
+if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit $LASTEXITCODE)" }
 Write-Host ("release v" + $Version + " done")

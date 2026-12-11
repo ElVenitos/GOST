@@ -91,6 +91,8 @@ namespace GostApp
                 }
                 object en;
                 if (tp.TryGetValue("enabled", out en) && en is bool) ChkTitle.IsChecked = (bool)en;
+                object pdf;
+                if (s.TryGetValue("pdf", out pdf) && pdf is bool) ChkPdf.IsChecked = (bool)pdf;
             }
             catch (Exception ex)
             {
@@ -174,7 +176,7 @@ namespace GostApp
             Stopwatch sw = Stopwatch.StartNew();
             try
             {
-                BuildResult r = await Task.Run(delegate { return GostCore.RunBuild(inputFile, fromClipboard, !wantPdf, false, noTitle); });
+                BuildResult r = await Task.Run(delegate { return GostCore.RunBuild(inputFile, fromClipboard, !wantPdf, false, noTitle, ""); });
                 ShowResult(r, sw.Elapsed);
             }
             catch (Exception ex)
@@ -297,6 +299,22 @@ namespace GostApp
                 Dictionary<string, object> tp = GostCore.LoadTitlepage(s);
                 tp["enabled"] = ChkTitle.IsChecked == true;
                 s["titlepage"] = tp;
+                GostCore.WriteJsonFile(GostCore.SettingsPath, s);
+            }
+            catch (Exception ex)
+            {
+                SetSettingsMsg("Ошибка сохранения: " + ex.Message, true);
+            }
+        }
+
+        // «Также собрать PDF» — состояние тоже живёт в gost-settings.json (ключ "pdf").
+        void ChkPdf_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            try
+            {
+                Dictionary<string, object> s = GostCore.LoadSettings();
+                s["pdf"] = ChkPdf.IsChecked == true;
                 GostCore.WriteJsonFile(GostCore.SettingsPath, s);
             }
             catch (Exception ex)

@@ -3,7 +3,8 @@ param(
     [string]$InputFile = "",
     [switch]$NoPdf,
     [switch]$NoTitlepage,
-    [string]$ResultJson = ""
+    [string]$ResultJson = "",
+    [string]$SettingsFile = ""
 )
 
 $ErrorActionPreference = "Continue"
@@ -69,11 +70,16 @@ $tmpl      = Join-Path $internal "gost.openxml"
 
 # Build-time Russian strings live in gost-settings.json (UTF-8) so this .ps1 stays
 # pure ASCII and PowerShell 5.1 can never misread it (it reads BOM-less .ps1 as ANSI/cp1251).
-$settingsFile = Join-Path $dir "gost-settings.json"
+# -SettingsFile lets GOST.exe build --profile pass a merged temp copy without
+# touching the on-disk gost-settings.json.
+$settingsPath = Join-Path $dir "gost-settings.json"
+if (-not [string]::IsNullOrWhiteSpace($SettingsFile) -and (Test-Path -LiteralPath $SettingsFile)) {
+    $settingsPath = $SettingsFile
+}
 $tocTitle = ""
-if (Test-Path -LiteralPath $settingsFile) {
+if (Test-Path -LiteralPath $settingsPath) {
     try {
-        $cfgText = [System.IO.File]::ReadAllText($settingsFile, [System.Text.Encoding]::UTF8)
+        $cfgText = [System.IO.File]::ReadAllText($settingsPath, [System.Text.Encoding]::UTF8)
         $cfg = $cfgText | ConvertFrom-Json
         if ($cfg.PSObject.Properties['toc_title']) { $tocTitle = [string]$cfg.toc_title }
     } catch {
@@ -245,7 +251,7 @@ try {
     if ($NoTitlepage) {
         Write-RunLog "[titlepage] skipped (-NoTitlepage)"
     }
-    elseif ((Test-Path -LiteralPath $settingsFile) -and (Test-Path -LiteralPath $tpScript)) {
+    elseif ((Test-Path -LiteralPath $settingsPath) -and (Test-Path -LiteralPath $tpScript)) {
         Write-RunLog "[titlepage]"
         # Resolve python: bundled embeddable copy first (portability), then PATH,
         # skipping the Microsoft Store stub (*\WindowsApps\python.exe) which is
@@ -266,7 +272,7 @@ try {
             # Process-local UTF-8 env so add_titlepage.py never depends on system settings.
             $env:PYTHONUTF8 = "1"
             $env:PYTHONIOENCODING = "utf-8"
-            $tpOut = & $pyExe $tpScript $out $settingsFile 2>&1
+            $tpOut = & $pyExe $tpScript $out $settingsPath 2>&1
             $tpCode = $LASTEXITCODE
             if ($tpOut) {
                 Write-RunLog $tpOut

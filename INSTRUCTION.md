@@ -13,8 +13,9 @@
 «Источник отчёта» (кнопки «Собрать из буфера обмена» и «Выбрать файл…»,
 зона перетаскивания; выбор файла и дроп запускают сборку автоматически) →
 «Результат» (появляется после сборки: пути, кнопки «Открыть DOCX»/
-«Открыть PDF»/«Открыть папку») → «Параметры сборки» (галки «Также собрать
-PDF» и «Вставлять титульный лист» — состояние последней сразу сохраняется в `gost-settings.json`) → спойлер «Настройки титульного листа»
+«Открыть PDF»/«Открыть папку») → «Параметры сборки» (галки «Также собрать PDF» и «Вставлять титульный лист» —
+состояние обеих галок сохраняется в `gost-settings.json`: ключ `pdf` и
+`titlepage.enabled`) → спойлер «Настройки титульного листа»
 (поля + профили: «Загрузить», «Сохранить в профиль», «Удалить», «Применить к сборке»).
 Подвал — «GOST · v<версия>» (версия берётся из AssemblyVersion).
 
@@ -23,6 +24,8 @@ PDF» и «Вставлять титульный лист» — состояни
 ```
 GOST.exe build --input <путь.md> [--no-pdf] [--no-titlepage] [--out <папка>] [--json]
 GOST.exe build --clipboard [--no-pdf] [--no-titlepage] [--out <папка>] [--json]
+GOST.exe build ... [--result <файл.json>] [--profile <имя>]
+GOST.exe check <файл.md> [--json]             # быстрый линтер перед сборкой
 GOST.exe settings show
 GOST.exe settings set <ключ> <значение>        # напр. titlepage.work_title "Лаб. №4"
 GOST.exe settings profiles                     # список профилей
@@ -50,6 +53,11 @@ GOST.exe help
 | 1   | ошибка сборки (pandoc/титульник/Word) |
 | 2   | ошибка аргументов или окружения |
 
+У `check` свои коды: 0 — замечаний нет, 1 — найдены ошибки/предупреждения,
+2 — ошибка аргументов (нет файла и т.п.). `--result <файл.json>` в `build`
+пишет тот же JSON, что и `--json`, прямо в файл — для агентов это основной
+способ получить результат, без перехвата stdout WinExe.
+
 ### --json (машиночитаемый результат, печатается в stdout)
 
 ```json
@@ -74,12 +82,19 @@ GOST.exe help
 - `gost-profiles.json` — профили титульного листа (`active` + массив профилей).
   GUI материализует профиль в плоские поля; `settings use` — то же из CLI.
 - `internal\build_gost.ps1` — движок. Параметры: `-InputFile`, `-FromClipboard`,
-  `-NoPdf`, `-NoTitlepage`, `-ResultJson <путь>` (пишет тот же JSON, что и `--json`).
+  `-NoPdf`, `-NoTitlepage`, `-ResultJson <путь>` (пишет тот же JSON, что и `--json`),
+  `-SettingsFile <путь>` (копия настроек для `--profile`; без него — обычный
+  `gost-settings.json`).
 - `internal\last_run.log` — лог последнего запуска (UTF-8 без BOM).
 - `result_docx\`, `result_pdf\` — выходы; имя `otchet_ГГГГ-ММ-ДД_ЧЧ-ММ-СС`.
 - `src\` — исходники GUI: `GOST.csproj`, `App.xaml(.cs)`, `MainWindow.xaml(.cs)`,
   `Core.cs`, `build_exe.ps1` (сборка), `make_icon.ps1` (иконка).
-- `test_report.md` — пример отчёта для Smoke-теста.
+- `test_report.md` — пример отчёта для Smoke-теста; `figures\` — его картинки.
+- `tests\smoke.ps1` — приёмочный smoke-тест (UTF-8 с BOM): version, doctor,
+  сборки с титульником/без, `--result`, `--profile`, settings с откатом, линтер.
+  Запуск: `powershell -NoProfile -ExecutionPolicy Bypass -File tests\smoke.ps1`.
+  Вызывается из `release.ps1` перед паковкой; гоняется в CI на каждый push/PR.
+- `.github\workflows\ci.yml` — CI (windows-latest): fetch-deps → build_exe → smoke.
 
 Пересборка exe: `powershell -NoProfile -ExecutionPolicy Bypass -File src\build_exe.ps1`
 (системный MSBuild v4.0.30319; `OutputType=WinExe`, `PlatformTarget=x64`; предупреждение
@@ -120,7 +135,9 @@ GOST.exe help
 
 - GitHub: https://github.com/ElVenitos/GOST (ветка `main`), релизы — на странице Releases.
 - Релиз: `powershell -NoProfile -ExecutionPolicy Bypass -File release.ps1 -Version X.Y.Z` — поднимает версию в AssemblyInfo,
-  собирает exe, пакует `dist\GOST-<версия>-portable.zip`, ставит тег и создаёт GitHub-релиз через gh.
+  собирает exe, гоняет `tests\smoke.ps1` (упав — прерывает релиз), пакует `dist\GOST-<версия>-portable.zip`,
+  ставит тег и создаёт GitHub-релиз через gh. Все внешние команды (`git`, `gh`, `robocopy`) проверяются по `$LASTEXITCODE`.
+- CI: `.github\workflows\ci.yml` — на каждый push/PR: fetch-deps → сборка exe → `tests\smoke.ps1`.
 - Сборка из исходников: `internal\fetch-deps.ps1` (докачает pandoc/python) + `src\build_exe.ps1`.
 - Документация: `README.md` (витрина репо), `AGENT.md` (для ИИ-агентов),
   КАК_ПОЛЬЗОВАТЬСЯ.txt (для людей), этот файл (для агентов-разработчиков).

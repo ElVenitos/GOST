@@ -1,6 +1,7 @@
 ﻿# GOST — генератор отчётов по ГОСТ (Portable)
 
 [![Release](https://img.shields.io/github/v/release/ElVenitos/GOST?label=release)](../../releases)
+![CI](https://github.com/ElVenitos/GOST/actions/workflows/ci.yml/badge.svg)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6)
 ![.NET](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
 ![Портативно](https://img.shields.io/badge/portable-yes-brightgreen)
@@ -14,7 +15,7 @@
 - **GUI в одно окно**: сборка из файла, перетаскиванием `.md` или из буфера обмена; кнопки «Открыть DOCX / PDF / папку».
 - **Титульный лист по ГОСТ**: все поля реквизитов, эмблема, **профили** заготовок (загрузка, сохранение, удаление) и автосохранение галки титульника.
 - **Оформление по ГОСТ**: оглавление (3 уровня, «СОДЕРЖАНИЕ»), нумерованные разделы, подписи к рисункам и таблицам, формулы.
-- **CLI для скриптов и ИИ-агентов**: `build`, `settings`, `doctor`, вывод `--json`, коды выхода `0 / 1 / 2`.
+- **CLI для скриптов и ИИ-агентов**: `build`, `check` (быстрый линтер Markdown), `settings`, `doctor`, вывод `--json` и флаг `--result <файл.json>`, коды выхода `0 / 1 / 2`.
 - **Диагностика (`doctor`)**: проверка встроенных `pandoc`, `python`, шаблонов и MS Word.
 
 ## Быстрый старт
@@ -54,7 +55,8 @@
 
 ```powershell
 GOST.exe build --input отчёт.md [--no-pdf] [--no-titlepage] [--out папка] [--json]
-GOST.exe build --clipboard [--no-pdf] [--no-titlepage] [--out папка] [--json]
+GOST.exe build --input отчёт.md [--result результат.json] [--profile имя]
+GOST.exe check отчёт.md [--json]                # линтер перед сборкой
 GOST.exe settings show | set <ключ> <значение> | profiles | use <имя> | delete <имя>
 GOST.exe doctor [--json]
 GOST.exe version
@@ -67,6 +69,7 @@ git clone https://github.com/ElVenitos/GOST.git
 cd GOST
 powershell -NoProfile -ExecutionPolicy Bypass -File internal\fetch-deps.ps1   # pandoc + python
 powershell -NoProfile -ExecutionPolicy Bypass -File src\build_exe.ps1         # GOST.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\smoke.ps1           # приёмочный тест
 ```
 
 Выпуск новой версии на GitHub (нужен [`gh`](https://cli.github.com)):

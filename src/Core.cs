@@ -7,6 +7,7 @@ using System.IO;
 using System.Text;
 using System.Web.Script.Serialization;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace GostApp
 {
@@ -294,15 +295,35 @@ namespace GostApp
             return sb.ToString();
         }
 
-        public static BuildResult RunBuild(string inputFile, bool fromClipboard, bool noPdf, bool echo, bool noTitlepage)
+        public static BuildResult RunBuild(string inputFile, bool fromClipboard, bool noPdf, bool echo, bool noTitlepage, string profile)
         {
             string resultJson = Path.Combine(Path.GetTempPath(), "gost_result_" + Guid.NewGuid().ToString("N") + ".json");
+            // --profile: материалы профиля кладём во временный копию настроек,
+            // чтобы gost-settings.json на диске не менялся.
+            string settingsTmp = null;
+            if (!string.IsNullOrEmpty(profile))
+            {
+                Dictionary<string, object> profiles = LoadProfiles();
+                Dictionary<string, object> prof = FindProfile(profiles, profile);
+                if (prof == null) throw new ArgumentException("Профиль не найден: " + profile);
+                Dictionary<string, object> settings = LoadSettings();
+                Dictionary<string, object> tp = LoadTitlepage(settings);
+                foreach (KeyValuePair<string, object> e in prof)
+                {
+                    if (e.Key == "name") continue;
+                    tp[e.Key] = e.Value;
+                }
+                settings["titlepage"] = tp;
+                settingsTmp = Path.Combine(Path.GetTempPath(), "gost_settings_" + Guid.NewGuid().ToString("N") + ".json");
+                WriteJsonFile(settingsTmp, settings);
+            }
             StringBuilder args = new StringBuilder();
             args.Append("-NoProfile -ExecutionPolicy Bypass -File ").Append(QuoteArg(BuildScript)).Append(' ');
             if (fromClipboard) args.Append("-FromClipboard ");
             else if (!string.IsNullOrEmpty(inputFile)) args.Append("-InputFile ").Append(QuoteArg(inputFile)).Append(' ');
             if (noPdf) args.Append("-NoPdf ");
             if (noTitlepage) args.Append("-NoTitlepage ");
+            if (!string.IsNullOrEmpty(settingsTmp)) args.Append("-SettingsFile ").Append(QuoteArg(settingsTmp)).Append(' ');
             args.Append("-ResultJson ").Append(QuoteArg(resultJson));
 
             BuildResult r = RunPs(args.ToString(), echo);
@@ -333,6 +354,7 @@ namespace GostApp
             finally
             {
                 try { if (File.Exists(resultJson)) File.Delete(resultJson); } catch { }
+                try { if (!string.IsNullOrEmpty(settingsTmp) && File.Exists(settingsTmp)) File.Delete(settingsTmp); } catch { }
             }
             return r;
         }
@@ -423,6 +445,104 @@ namespace GostApp
             return checks;
         }
 
+        // ---------- check (быстрый линтер Markdown перед сборкой) ----------
+
+        public class CheckResult
+        {
+            public bool Ok;
+            public string File = "";
+            public List<string> Errors = new List<string>();
+            public List<string> Warnings = new List<string>();
+        }
+
+        static bool IsTableSeparator(string line)
+        {
+            // строка из |, -, :, пробелов, содержащая хотя бы один дефис
+            if (line.IndexOf('-') < 0) return false;
+            foreach (char c in line)
+                if (c != '|' && c != '-' && c != ':' && c != ' ') return false;
+            return line.IndexOf('|') >= 0;
+        }
+
+        public static CheckResult RunCheck(string path)
+        {
+            CheckResult res = new CheckResult();
+            res.File = path;
+
+            byte[] bytes = File.ReadAllBytes(path);
+            int start = 0;
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) start = 3;
+            string text;
+            try
+            {
+                // строгая проверка: бросает исключение на не-UTF-8 последовательностях
+                text = new UTF8Encoding(false, true).GetString(bytes, start, bytes.Length - start);
+            }
+            catch (Exception ex)
+            {
+                res.Errors.Add("файл не является корректным UTF-8 (" + ex.Message + ")");
+                return res;
+            }
+
+            text = text.Replace("\r\n", "\n").Replace("\r", "\n");
+            string[] lines = text.Split('\n');
+            string dir = Path.GetDirectoryName(Path.GetFullPath(path));
+            bool inFence = false;
+            bool prevWasTable = false;
+            int dollarCount = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                string trimmed = line.Trim();
+                if (trimmed.StartsWith("```") || trimmed.StartsWith("~~~"))
+                {
+                    inFence = !inFence;
+                    prevWasTable = false;
+                    continue;
+                }
+                if (inFence) { prevWasTable = false; continue; }
+                int lineNo = i + 1;
+
+                // картинки: путь должен существовать рядом с .md или в internal\
+                foreach (Match m in Regex.Matches(line, @"!\[[^\]]*\]\(\s*([^)\s]+)"))
+                {
+                    string img = m.Groups[1].Value;
+                    if (img.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                        img.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                        img.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!File.Exists(Path.Combine(dir, img)) && !File.Exists(Path.Combine(InternalDir, img)))
+                        res.Errors.Add("стр. " + lineNo + ": не найден файл картинки «" + img + "»");
+                }
+
+                // одиночные $...$ (по правилам отчёта формулы — только \( \) и \[ \])
+                foreach (char c in line) if (c == '$') dollarCount++;
+                if (Regex.IsMatch(line, @"$(?!\s)\S(?:(?!\s)\$)"))
+                    res.Warnings.Add("стр. " + lineNo + ": одиночные $...$ — для формул используй \\( ... \\)");
+
+                // таблицы: строка-разделитель без дефисов; заголовок таблицы без разделителя
+                if (trimmed.StartsWith("|"))
+                {
+                    bool looksLikeSep = Regex.IsMatch(trimmed, @"^[\s|:-]+$") && trimmed.IndexOf('|') >= 0 && trimmed.IndexOf(':') >= 0;
+                    if (looksLikeSep && trimmed.IndexOf('-') < 0)
+                        res.Errors.Add("стр. " + lineNo + ": строка таблицы только из | и : — нужен разделитель с дефисами, например |:---|:---|");
+                    if (!prevWasTable && !IsTableSeparator(trimmed) && i + 1 < lines.Length)
+                    {
+                        string next = lines[i + 1].Trim();
+                        if (next.StartsWith("|") && !IsTableSeparator(next))
+                            res.Errors.Add("стр. " + lineNo + ": после строки заголовка таблицы нет строки-разделителя |:---|");
+                    }
+                }
+                prevWasTable = trimmed.StartsWith("|");
+            }
+
+            if (inFence) res.Errors.Add("незакрытый блок кода: есть ``` (или ~~~) без закрывающей строки");
+            if (dollarCount % 2 != 0) res.Warnings.Add("нечётное число символов $ — где-то остался одиночный $ без пары");
+
+            res.Ok = res.Errors.Count == 0;
+            return res;
+        }
+
         // ---------- CLI ----------
 
         [DllImport("kernel32.dll")]
@@ -463,6 +583,8 @@ namespace GostApp
             Console.WriteLine("  GOST.exe build --input <файл.md>      собрать из файла");
             Console.WriteLine("  GOST.exe build --clipboard            собрать из буфера обмена");
             Console.WriteLine("      [--no-pdf] [--no-titlepage] [--out <папка>] [--json]");
+            Console.WriteLine("      [--result <файл.json>] [--profile <имя>]");
+            Console.WriteLine("  GOST.exe check <файл.md> [--json]     быстрый линтер Markdown");
             Console.WriteLine("  GOST.exe settings show [--json]       показать настройки");
             Console.WriteLine("  GOST.exe settings set <ключ> <значение>  изменить настройку");
             Console.WriteLine("      ключи: toc_title, titlepage.work_title, titlepage.discipline, ...");
@@ -494,6 +616,7 @@ namespace GostApp
             switch (cmd)
             {
                 case "build": return CliBuild(args);
+                case "check": return CliCheck(args);
                 case "settings": return CliSettings(args);
                 case "doctor": return CliDoctor(args);
                 case "version": case "--version": case "-v":
@@ -512,6 +635,8 @@ namespace GostApp
             string input = "";
             bool clipboard = false, noPdf = false, json = false, noTitlepage = false;
             string outDir = "";
+            string resultPath = "";
+            string profile = "";
             for (int i = 1; i < args.Length; i++)
             {
                 switch (args[i].ToLowerInvariant())
@@ -521,6 +646,8 @@ namespace GostApp
                     case "--no-pdf": noPdf = true; break;
                     case "--no-titlepage": noTitlepage = true; break;
                     case "--out": if (++i >= args.Length) { Console.Error.WriteLine("--out требует папку"); return 2; } outDir = args[i]; break;
+                    case "--result": if (++i >= args.Length) { Console.Error.WriteLine("--result требует путь к .json"); return 2; } resultPath = args[i]; break;
+                    case "--profile": if (++i >= args.Length) { Console.Error.WriteLine("--profile требует имя профиля"); return 2; } profile = args[i]; break;
                     case "--json": json = true; break;
                     default: Console.Error.WriteLine("Неизвестный флаг build: " + args[i]); return 2;
                 }
@@ -530,7 +657,9 @@ namespace GostApp
                 Console.Error.WriteLine("Укажите --input <файл.md> или --clipboard");
                 return 2;
             }
-            BuildResult r = RunBuild(input, clipboard, noPdf, !json, noTitlepage);
+            BuildResult r;
+            try { r = RunBuild(input, clipboard, noPdf, !json, noTitlepage, profile); }
+            catch (ArgumentException ex) { Console.Error.WriteLine("ERROR: " + ex.Message); return 2; }
             string finalDocx = r.Docx, finalPdf = r.Pdf;
             if (!string.IsNullOrEmpty(outDir))
             {
@@ -553,17 +682,24 @@ namespace GostApp
                 }
                 catch (Exception ex) { r.Warnings.Add("--out copy failed: " + ex.Message); }
             }
-            if (json)
+            Dictionary<string, object> resultObj = new Dictionary<string, object>();
+            resultObj["ok"] = r.Ok;
+            resultObj["docx"] = finalDocx;
+            resultObj["pdf"] = finalPdf;
+            resultObj["pdf_requested"] = !noPdf;
+            resultObj["warnings"] = r.Warnings;
+            resultObj["log"] = r.Log;
+            if (!string.IsNullOrEmpty(resultPath))
             {
-                Dictionary<string, object> o = new Dictionary<string, object>();
-                o["ok"] = r.Ok;
-                o["docx"] = finalDocx;
-                o["pdf"] = finalPdf;
-                o["pdf_requested"] = !noPdf;
-                o["warnings"] = r.Warnings;
-                o["log"] = r.Log;
-                Console.WriteLine(PrettyJson(o));
+                try
+                {
+                    string dir = Path.GetDirectoryName(Path.GetFullPath(resultPath));
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                    WriteJsonFile(resultPath, resultObj);
+                }
+                catch (Exception ex) { Console.Error.WriteLine("ERROR: не удалось записать --result: " + ex.Message); return 2; }
             }
+            if (json) Console.WriteLine(PrettyJson(resultObj));
             else
             {
                 if (r.Ok)
@@ -577,6 +713,44 @@ namespace GostApp
                     Console.Error.WriteLine("Сборка не удалась. Журнал: " + r.Log);
                     foreach (string w in r.Warnings) Console.Error.WriteLine("WARNING: " + w);
                 }
+            }
+            return r.Ok ? 0 : 1;
+        }
+
+        static int CliCheck(string[] args)
+        {
+            string file = "";
+            bool json = false;
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "--json", StringComparison.OrdinalIgnoreCase)) { json = true; continue; }
+                if (string.IsNullOrEmpty(file)) { file = args[i]; continue; }
+                Console.Error.WriteLine("Неизвестный аргумент check: " + args[i]);
+                return 2;
+            }
+            if (string.IsNullOrEmpty(file))
+            {
+                Console.Error.WriteLine("Использование: GOST.exe check <файл.md> [--json]");
+                return 2;
+            }
+            if (!File.Exists(file)) { Console.Error.WriteLine("Файл не найден: " + file); return 2; }
+            CheckResult r = RunCheck(file);
+            if (json)
+            {
+                Dictionary<string, object> o = new Dictionary<string, object>();
+                o["ok"] = r.Ok;
+                o["file"] = r.File;
+                o["errors"] = r.Errors;
+                o["warnings"] = r.Warnings;
+                Console.WriteLine(PrettyJson(o));
+            }
+            else
+            {
+                foreach (string e in r.Errors) Console.WriteLine("ERROR: " + e);
+                foreach (string w in r.Warnings) Console.WriteLine("WARNING: " + w);
+                Console.WriteLine(r.Ok
+                    ? "check: OK — " + r.File
+                    : "check: проблем найдено — " + r.File);
             }
             return r.Ok ? 0 : 1;
         }

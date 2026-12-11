@@ -82,7 +82,8 @@
           <StackPanel>
             <TextBlock Text="Параметры сборки" Style="{StaticResource H2}"/>
             <CheckBox x:Name="ChkPdf" Style="{StaticResource Chk}" Margin="0,14,0,0" IsChecked="True"
-                      Content="Также собрать PDF (нужен MS Word)"/>
+                      Content="Также собрать PDF (нужен MS Word)"
+                      Checked="ChkPdf_Changed" Unchecked="ChkPdf_Changed"/>
             <CheckBox x:Name="ChkTitle" Style="{StaticResource Chk}" Margin="0,11,0,0" IsChecked="True"
                       Content="Вставлять титульный лист" Checked="ChkTitle_Changed" Unchecked="ChkTitle_Changed"/>
             <TextBlock Margin="0,12,0,0" Style="{StaticResource Muted}" Foreground="{StaticResource SubtleBrush}"

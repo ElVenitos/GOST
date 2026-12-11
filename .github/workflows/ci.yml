@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch dependencies (pandoc, python)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File internal\fetch-deps.ps1
+
+      - name: Build GOST.exe
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File src\build_exe.ps1
+
+      - name: Smoke tests
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\smoke.ps1
