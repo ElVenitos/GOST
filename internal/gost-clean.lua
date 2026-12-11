@@ -5,6 +5,14 @@ function HorizontalRule()
   return {}
 end
 
+-- 1b. Инлайновый код (`...` внутри абзаца) печатаем обычным текстом:
+-- без стилевого VerbatimChar, чтобы имена-идентификаторы в теле отчёта
+-- не выделялись моноширинным. Блоки кода (```-ограждение, CodeBlock)
+-- не затрагиваются и остаются листингом.
+function Code(el)
+  return pandoc.Str(el.text)
+end
+
 -- 2. Умный расчёт ширины столбцов таблиц для DOCX
 function Table(tbl)
   local ncols = #tbl.colspecs
