@@ -17,6 +17,7 @@ if (-not (Test-Path $pandocExe)) {
     Expand-Archive $zip $dir -Force
     $exe = Get-ChildItem $dir -Recurse -Filter pandoc.exe | Select-Object -First 1
     if (-not $exe) { throw "pandoc.exe not found in archive" }
+    if (-not (Test-Path $bin)) { New-Item -ItemType Directory -Path $bin | Out-Null }
     Copy-Item $exe.FullName $pandocExe -Force
     Remove-Item $zip, $dir -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host "pandoc OK"
