@@ -1,4 +1,4 @@
-# fetch-deps.ps1 — докачивает встроенные зависимости (pandoc, python), если их нет.
+﻿# fetch-deps.ps1 — докачивает встроенные зависимости (pandoc, python), если их нет.
 # Нужен только при сборке из исходников; в релиз-архиве всё уже лежит в папке.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot

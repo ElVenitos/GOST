@@ -8,7 +8,7 @@ jobs:
   build-and-smoke:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Fetch dependencies (pandoc, python)
         run: powershell -NoProfile -ExecutionPolicy Bypass -File internal\fetch-deps.ps1

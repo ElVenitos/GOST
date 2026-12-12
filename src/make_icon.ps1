@@ -1,4 +1,4 @@
-# make_icon.ps1 — генерирует src\app.ico из internal\emblem.png (многомерный ICO с PNG-данными).
+﻿# make_icon.ps1 — генерирует src\app.ico из internal\emblem.png (многомерный ICO с PNG-данными).
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 $src = Join-Path (Split-Path -Parent $PSScriptRoot) "internal\emblem.png"

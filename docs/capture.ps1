@@ -1,4 +1,4 @@
-# capture.ps1 — скриншот окна GOST через PrintWindow (не зависит от позиции/монитора)
+﻿# capture.ps1 — скриншот окна GOST через PrintWindow (не зависит от позиции/монитора)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 Add-Type @"

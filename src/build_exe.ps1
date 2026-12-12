@@ -1,4 +1,4 @@
-# build_exe.ps1 — собирает GOST.exe (WPF, .NET Framework 4.8) системным MSBuild.
+﻿# build_exe.ps1 — собирает GOST.exe (WPF, .NET Framework 4.8) системным MSBuild.
 # Результат: GOST.exe в корне папки (рядом с internal\).
 $ErrorActionPreference = "Stop"
 # clean obj\ before build: stale artifacts are sometimes locked by other processes
