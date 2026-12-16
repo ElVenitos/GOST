@@ -4,7 +4,8 @@ param(
     [switch]$NoPdf,
     [switch]$NoTitlepage,
     [string]$ResultJson = "",
-    [string]$SettingsFile = ""
+    [string]$SettingsFile = "",
+    [string]$Style = "gost"
 )
 
 $ErrorActionPreference = "Continue"
@@ -65,8 +66,15 @@ function Write-ResultJson {
 }
 
 $luaFilter = Join-Path $internal "gost-clean.lua"
-$refDoc    = Join-Path $internal "gost-template.docx"
+# Style: "gost" (default, classic GOST reference doc) or "alt" (alternative layout).
+# NOTE: the local variable must NOT be named $style — PowerShell is case-insensitive
+# and it would overwrite the $Style parameter itself.
+$styleName = "gost"
+if (-not [string]::IsNullOrWhiteSpace($Style) -and $Style.Trim().ToLowerInvariant() -eq "alt") { $styleName = "alt" }
+$refDoc    = if ($styleName -eq "alt") { Join-Path $internal "gost-template-alt.docx" } else { Join-Path $internal "gost-template.docx" }
 $tmpl      = Join-Path $internal "gost.openxml"
+# Lets gost-clean.lua (and anything else) know which style is being built.
+$env:GOST_STYLE = $styleName
 
 # Build-time Russian strings live in gost-settings.json (UTF-8) so this .ps1 stays
 # pure ASCII and PowerShell 5.1 can never misread it (it reads BOM-less .ps1 as ANSI/cp1251).
@@ -75,6 +83,15 @@ $tmpl      = Join-Path $internal "gost.openxml"
 $settingsPath = Join-Path $dir "gost-settings.json"
 if (-not [string]::IsNullOrWhiteSpace($SettingsFile) -and (Test-Path -LiteralPath $SettingsFile)) {
     $settingsPath = $SettingsFile
+}
+# Fresh install / CI: no personal gost-settings.json yet — seed it from the
+# generic example so the build has toc_title and titlepage defaults.
+if (-not (Test-Path -LiteralPath $settingsPath)) {
+    $exampleSettings = Join-Path $dir "gost-settings.example.json"
+    if (Test-Path -LiteralPath $exampleSettings) {
+        Copy-Item -LiteralPath $exampleSettings -Destination $settingsPath -Force
+        Write-RunLog "[settings] created from gost-settings.example.json"
+    }
 }
 $tocTitle = ""
 if (Test-Path -LiteralPath $settingsPath) {
@@ -223,6 +240,7 @@ try {
         $pandocArgs += @("--lua-filter", $luaFilter)
     }
 
+    Write-RunLog "[style] $styleName"
     Write-RunLog "[pandoc] $pandocExe"
     $pandocOut = & $pandocExe @pandocArgs 2>&1
     $code = $LASTEXITCODE
@@ -244,6 +262,30 @@ try {
         Write-Host "Pandoc error (exit code $code). See $logFile" -ForegroundColor Red
         Write-ResultJson $false "" ""
         exit 1
+    }
+
+    # Alt style: per-table post-processing (cantSplit rows, repeating header,
+    # zebra striping, vertical centering). GOST style output is left untouched.
+    if ($styleName -eq "alt") {
+        $altScript = Join-Path $internal "alt-post.py"
+        $pyExe2 = $null
+        $bundledPy2 = Join-Path $internal "python\python.exe"
+        if (Test-Path -LiteralPath $bundledPy2) {
+            $pyExe2 = $bundledPy2
+        } else {
+            foreach ($c in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
+                if ($c.Source -notlike '*\WindowsApps\python.exe') { $pyExe2 = $c.Source; break }
+            }
+        }
+        if ($pyExe2 -and (Test-Path -LiteralPath $altScript)) {
+            $env:PYTHONUTF8 = "1"
+            $env:PYTHONIOENCODING = "utf-8"
+            $altOut = & $pyExe2 $altScript $out 2>&1
+            if ($altOut) { Write-RunLog $altOut }
+            if ($LASTEXITCODE -ne 0) { Warn "alt table post-processing failed (exit $LASTEXITCODE)" }
+        } else {
+            Warn "alt-post.py or python not found; alt table extras skipped."
+        }
     }
 
     # Title page (inserted into the finished DOCX when enabled in gost-settings.json).

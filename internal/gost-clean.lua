@@ -99,3 +99,16 @@ function Table(tbl)
 
   return tbl
 end
+
+-- 3. Альтернативный стиль: обычные лапки "..." вместо вложенных „...“
+-- (стиль берётся из переменной окружения GOST_STYLE, ставит build_gost.ps1).
+if (os.getenv("GOST_STYLE") == "alt") then
+  function Str(el)
+    local t = el.text
+    if t:find("„") or t:find("“") or t:find("”") then
+      t = t:gsub("„", '"'):gsub("“", '"'):gsub("”", '"')
+      return pandoc.Str(t)
+    end
+    return nil
+  end
+end

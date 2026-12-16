@@ -15,7 +15,7 @@
 «Результат» (появляется после сборки: пути, кнопки «Открыть DOCX»/
 «Открыть PDF»/«Открыть папку») → «Параметры сборки» (галки «Также собрать PDF» и «Вставлять титульный лист» —
 состояние обеих галок сохраняется в `gost-settings.json`: ключ `pdf` и
-`titlepage.enabled`) → спойлер «Настройки титульного листа»
+`titlepage.enabled`; селектор «Стиль оформления» — ключ `style`, `gost`|`alt`) → спойлер «Настройки титульного листа»
 (поля + профили: «Загрузить», «Сохранить в профиль», «Удалить», «Применить к сборке»).
 Подвал — «GOST · v<версия>» (версия берётся из AssemblyVersion).
 
@@ -24,7 +24,7 @@
 ```
 GOST.exe build --input <путь.md> [--no-pdf] [--no-titlepage] [--out <папка>] [--json]
 GOST.exe build --clipboard [--no-pdf] [--no-titlepage] [--out <папка>] [--json]
-GOST.exe build ... [--result <файл.json>] [--profile <имя>]
+GOST.exe build ... [--result <файл.json>] [--profile <имя>] [--style gost|alt]
 GOST.exe check <файл.md> [--json]             # быстрый линтер перед сборкой
 GOST.exe settings show
 GOST.exe settings set <ключ> <значение>        # напр. titlepage.work_title "Лаб. №4"
@@ -82,14 +82,19 @@ GOST.exe help
 - `gost-profiles.json` — профили титульного листа (`active` + массив профилей).
   GUI материализует профиль в плоские поля; `settings use` — то же из CLI.
 - `internal\build_gost.ps1` — движок. Параметры: `-InputFile`, `-FromClipboard`,
-  `-NoPdf`, `-NoTitlepage`, `-ResultJson <путь>` (пишет тот же JSON, что и `--json`),
+  `-NoPdf`, `-NoTitlepage`, `-Style <gost|alt>`, `-ResultJson <путь>` (пишет тот же JSON, что и `--json`),
   `-SettingsFile <путь>` (копия настроек для `--profile`; без него — обычный
   `gost-settings.json`).
+- `internal\gost-template-alt.docx`, `internal\alt-post.py` — альтернативный стиль:
+  образец для pandoc (узкие поля, цветные заголовки с новой страницы, журналные
+  таблицы, нумерация справа внизу без номера на титуле) и пост-обработка таблиц
+  (cantSplit, повтор шапки, зебра, вертикальное центрирование). Лапки „…" → "…"
+  делает `gost-clean.lua` при `GOST_STYLE=alt`.
 - `internal\last_run.log` — лог последнего запуска (UTF-8 без BOM).
 - `result_docx\`, `result_pdf\` — выходы; имя `otchet_ГГГГ-ММ-ДД_ЧЧ-ММ-СС`.
 - `src\` — исходники GUI: `GOST.csproj`, `App.xaml(.cs)`, `MainWindow.xaml(.cs)`,
   `Core.cs`, `build_exe.ps1` (сборка), `make_icon.ps1` (иконка).
-- `test_report.md` — пример отчёта для Smoke-теста; `figures\` — его картинки.
+- `test_report.md` — пример отчёта для Smoke-теста; `images\` — его картинки.
 - `tests\smoke.ps1` — приёмочный smoke-тест (UTF-8 с BOM): version, doctor,
   сборки с титульником/без, `--result`, `--profile`, settings с откатом, линтер.
   Запуск: `powershell -NoProfile -ExecutionPolicy Bypass -File tests\smoke.ps1`.
@@ -105,8 +110,8 @@ GOST.exe help
 Отчёт начинается сразу с тела. `#` — разделы («# 1. ...»), `##` — подразделы,
 `###` — пункты. Оглавление — 3 уровня, заголовок всегда «СОДЕРЖАНИЕ».
 
-- **Рисунки.** PNG рядом с md (напр. `figures/`); подпись в alt-тексте по ГОСТ:
-  `![Рисунок 1. — Заголовок](figures/fig1.png){width=85%}`. Ненайденный PNG не
+- **Рисунки.** PNG рядом с md (напр. `images/`); подпись в alt-тексте по ГОСТ:
+  `![Рисунок 1. — Заголовок](images/fig1.png){width=85%}`. Ненайденный PNG не
   роняет сборку (WARNING).
 - **Таблицы.** Только pipe-таблицы; подпись строкой ПЕРЕД таблицей с двоеточия:
   `: Таблица 1. — Заголовок`. Первая строка — заголовки, сразу разделитель
@@ -139,5 +144,5 @@ GOST.exe help
   ставит тег и создаёт GitHub-релиз через gh. Все внешние команды (`git`, `gh`, `robocopy`) проверяются по `$LASTEXITCODE`.
 - CI: `.github\workflows\ci.yml` — на каждый push/PR: fetch-deps → сборка exe → `tests\smoke.ps1`.
 - Сборка из исходников: `internal\fetch-deps.ps1` (докачает pandoc/python) + `src\build_exe.ps1`.
-- Документация: `README.md` (витрина репо), `AGENT.md` (для ИИ-агентов),
-  КАК_ПОЛЬЗОВАТЬСЯ.txt (для людей), этот файл (для агентов-разработчиков).
+- Документация: `README.md` (витрина репо и краткое использование), `AGENT.md` (для ИИ-агентов),
+  этот файл (для агентов-разработчиков).

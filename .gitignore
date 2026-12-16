@@ -11,6 +11,13 @@ GOST.exe
 internal/figures/
 internal/input.md
 
+# личные данные пользователя (локальные, в репо не кладём; пример — gost-settings.example.json)
+gost-settings.json
+gost-profiles.json
+
+# артефакт сборки (копируется из src\app.ico)
+/app.ico
+
 # вспомогательное
 docs/full*.png
 dist/

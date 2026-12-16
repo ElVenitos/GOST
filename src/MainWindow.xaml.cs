@@ -46,6 +46,9 @@ namespace GostApp
         {
             InitializeComponent();
             BuildSettingsFields();
+            CmbStyle.Items.Add("ГОСТ");
+            CmbStyle.Items.Add("Альтернативный");
+            CmbStyle.SelectedIndex = 0;
             FooterVersion.Text = "GOST · v" + GostCore.Version;
             SourceInitialized += OnSourceInitialized;
             Loaded += OnLoaded;
@@ -93,6 +96,9 @@ namespace GostApp
                 if (tp.TryGetValue("enabled", out en) && en is bool) ChkTitle.IsChecked = (bool)en;
                 object pdf;
                 if (s.TryGetValue("pdf", out pdf) && pdf is bool) ChkPdf.IsChecked = (bool)pdf;
+                object st;
+                if (s.TryGetValue("style", out st) && st != null)
+                    CmbStyle.SelectedIndex = (Convert.ToString(st) == "alt") ? 1 : 0;
             }
             catch (Exception ex)
             {
@@ -173,10 +179,11 @@ namespace GostApp
             ResultCard.Visibility = Visibility.Collapsed;
             bool wantPdf = ChkPdf.IsChecked == true;
             bool noTitle = ChkTitle.IsChecked != true; // чекбокс «Вставлять титульный лист» управляет сборкой напрямую
+            string style = (CmbStyle.SelectedIndex == 1) ? "alt" : "gost";
             Stopwatch sw = Stopwatch.StartNew();
             try
             {
-                BuildResult r = await Task.Run(delegate { return GostCore.RunBuild(inputFile, fromClipboard, !wantPdf, false, noTitle, ""); });
+                BuildResult r = await Task.Run(delegate { return GostCore.RunBuild(inputFile, fromClipboard, !wantPdf, false, noTitle, "", style); });
                 ShowResult(r, sw.Elapsed);
             }
             catch (Exception ex)
@@ -215,26 +222,31 @@ namespace GostApp
         {
             _last = r;
             ResultCard.Visibility = Visibility.Visible;
-            StringBuilder sb = new StringBuilder();
+            // Цвета по строкам: успех — зелёный, предупреждения — жёлтые, ошибки — красные.
+            Brush ok = (Brush)FindResource("Ok");
+            Brush warn = (Brush)FindResource("Warn");
+            Brush err = (Brush)FindResource("Err");
+            Brush muted = (Brush)FindResource("MutedBrush");
+            ResultText.Inlines.Clear();
+            var inl = ResultText.Inlines;
             if (r.Ok)
             {
-                ResultText.Foreground = (Brush)FindResource("Ok");
-                sb.Append("Готово: ").AppendLine(r.Docx);
-                if (!string.IsNullOrEmpty(r.Pdf)) sb.Append("PDF: ").AppendLine(r.Pdf);
-                sb.Append("Заняла: ").AppendLine(FormatDuration(took));
+                inl.Add(new System.Windows.Documents.Run("Готово: " + r.Docx + "\n") { Foreground = ok });
+                if (!string.IsNullOrEmpty(r.Pdf)) inl.Add(new System.Windows.Documents.Run("PDF: " + r.Pdf + "\n") { Foreground = ok });
+                inl.Add(new System.Windows.Documents.Run("Заняла: " + FormatDuration(took) + "\n") { Foreground = muted });
             }
             else
             {
-                ResultText.Foreground = (Brush)FindResource("Err");
-                sb.AppendLine("Сборка не удалась.");
+                inl.Add(new System.Windows.Documents.Run("Сборка не удалась.\n") { Foreground = err });
             }
             if (r.Warnings.Count > 0)
             {
-                sb.Append("Предупреждения:").AppendLine();
-                foreach (string w in r.Warnings) sb.Append("  — ").AppendLine(w);
+                inl.Add(new System.Windows.Documents.Run("Предупреждения:\n") { Foreground = warn });
+                foreach (string w in r.Warnings)
+                    inl.Add(new System.Windows.Documents.Run("  — " + w + "\n") { Foreground = warn });
             }
-            if (!string.IsNullOrEmpty(r.Log)) sb.Append("Журнал: ").Append(r.Log);
-            ResultText.Text = sb.ToString().TrimEnd();
+            if (!string.IsNullOrEmpty(r.Log))
+                inl.Add(new System.Windows.Documents.Run("Журнал: " + r.Log) { Foreground = muted });
             BtnOpenPdf.Visibility = (r.Ok && !string.IsNullOrEmpty(r.Pdf) && File.Exists(r.Pdf))
                 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -315,6 +327,22 @@ namespace GostApp
             {
                 Dictionary<string, object> s = GostCore.LoadSettings();
                 s["pdf"] = ChkPdf.IsChecked == true;
+                GostCore.WriteJsonFile(GostCore.SettingsPath, s);
+            }
+            catch (Exception ex)
+            {
+                SetSettingsMsg("Ошибка сохранения: " + ex.Message, true);
+            }
+        }
+
+        // Выбранный стиль оформления — в gost-settings.json (ключ "style": "gost"|"alt").
+        void CmbStyle_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            try
+            {
+                Dictionary<string, object> s = GostCore.LoadSettings();
+                s["style"] = (CmbStyle.SelectedIndex == 1) ? "alt" : "gost";
                 GostCore.WriteJsonFile(GostCore.SettingsPath, s);
             }
             catch (Exception ex)

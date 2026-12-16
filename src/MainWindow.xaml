@@ -86,6 +86,12 @@
                       Checked="ChkPdf_Changed" Unchecked="ChkPdf_Changed"/>
             <CheckBox x:Name="ChkTitle" Style="{StaticResource Chk}" Margin="0,11,0,0" IsChecked="True"
                       Content="Вставлять титульный лист" Checked="ChkTitle_Changed" Unchecked="ChkTitle_Changed"/>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+              <TextBlock Text="Стиль оформления" VerticalAlignment="Center" Margin="0,0,12,0"
+                         Style="{StaticResource Muted}" Foreground="{StaticResource Fg}"/>
+              <ComboBox x:Name="CmbStyle" Style="{StaticResource Combo}" Width="220"
+                        SelectionChanged="CmbStyle_Changed"/>
+            </StackPanel>
             <TextBlock Margin="0,12,0,0" Style="{StaticResource Muted}" Foreground="{StaticResource SubtleBrush}"
                        Text="Готовые файлы сохраняются в папки result_docx и result_pdf рядом с программой."/>
           </StackPanel>

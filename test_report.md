@@ -15,7 +15,7 @@ y_t = \mu + \phi y_{t-1} + \varepsilon_t
 | Скорость | 100 Мбит/с |
 | Задержка | 12 мс |
 
-![Рисунок 1. — Тестовый график](figures/fig1_comp_main.png){width=85%}
+![Рисунок 1. — Тестовый график](images/fig1_comp_main.png){width=85%}
 
 ## 2.1. Подраздел
 

@@ -32,7 +32,7 @@ if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "build_exe failed 
 & (Join-Path $root "tests\smoke.ps1")
 if ($LASTEXITCODE -ne 0) { throw "smoke tests failed (exit $LASTEXITCODE)" }
 
-# 3) portable-архив (через чистый staging: без obj, figures, логов и временных файлов)
+# 3) portable-архив (через чистый staging: без obj, internal\figures, логов и временных файлов)
 $dist = Join-Path $root "dist"
 if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Path $dist | Out-Null }
 $zip = Join-Path $dist ("GOST-" + $Version + "-portable.zip")

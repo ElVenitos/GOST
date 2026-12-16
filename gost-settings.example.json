@@ -1,0 +1,22 @@
+{
+  "toc_title": "СОДЕРЖАНИЕ",
+  "titlepage": {
+    "enabled": true,
+    "header1": "МИНОБРНАУКИ РОССИИ",
+    "header2": "Федеральное государственное бюджетное образовательное учреждение высшего образования",
+    "header3": "НАЗВАНИЕ ВУЗА",
+    "header4": "",
+    "institute": "",
+    "department": "",
+    "work_title": "",
+    "discipline": "",
+    "teacher": "",
+    "student": "",
+    "group": "",
+    "city": "",
+    "year": "",
+    "emblem": "internal\\emblem.png"
+  },
+  "pdf": true,
+  "style": "gost"
+}

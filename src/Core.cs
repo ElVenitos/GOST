@@ -148,6 +148,12 @@ namespace GostApp
 
         public static Dictionary<string, object> LoadSettings()
         {
+            // Fresh install: seed the personal settings from the generic example.
+            if (!File.Exists(SettingsPath))
+            {
+                string example = Path.Combine(RootDir, "gost-settings.example.json");
+                if (File.Exists(example)) File.Copy(example, SettingsPath);
+            }
             return ReadJsonDict(SettingsPath);
         }
 
@@ -295,7 +301,7 @@ namespace GostApp
             return sb.ToString();
         }
 
-        public static BuildResult RunBuild(string inputFile, bool fromClipboard, bool noPdf, bool echo, bool noTitlepage, string profile)
+        public static BuildResult RunBuild(string inputFile, bool fromClipboard, bool noPdf, bool echo, bool noTitlepage, string profile, string style)
         {
             string resultJson = Path.Combine(Path.GetTempPath(), "gost_result_" + Guid.NewGuid().ToString("N") + ".json");
             // --profile: материалы профиля кладём во временный копию настроек,
@@ -323,6 +329,7 @@ namespace GostApp
             else if (!string.IsNullOrEmpty(inputFile)) args.Append("-InputFile ").Append(QuoteArg(inputFile)).Append(' ');
             if (noPdf) args.Append("-NoPdf ");
             if (noTitlepage) args.Append("-NoTitlepage ");
+            if (!string.IsNullOrEmpty(style) && style != "gost") args.Append("-Style ").Append(QuoteArg(style)).Append(' ');
             if (!string.IsNullOrEmpty(settingsTmp)) args.Append("-SettingsFile ").Append(QuoteArg(settingsTmp)).Append(' ');
             args.Append("-ResultJson ").Append(QuoteArg(resultJson));
 
@@ -399,6 +406,8 @@ namespace GostApp
             string py = Path.Combine(InternalDir, "python", "python.exe");
             add("python (bundled)", File.Exists(py), py);
             add("template", File.Exists(Path.Combine(InternalDir, "gost-template.docx")), "gost-template.docx");
+            add("template (alt)", File.Exists(Path.Combine(InternalDir, "gost-template-alt.docx")), "gost-template-alt.docx");
+            add("alt post-process", File.Exists(Path.Combine(InternalDir, "alt-post.py")), "alt-post.py");
             add("lua filter", File.Exists(Path.Combine(InternalDir, "gost-clean.lua")), "gost-clean.lua");
             add("openxml template", File.Exists(Path.Combine(InternalDir, "gost.openxml")), "gost.openxml");
             add("titlepage skeleton", File.Exists(Path.Combine(InternalDir, "titlepage-skeleton.xml")), "titlepage-skeleton.xml");
@@ -583,7 +592,7 @@ namespace GostApp
             Console.WriteLine("  GOST.exe build --input <файл.md>      собрать из файла");
             Console.WriteLine("  GOST.exe build --clipboard            собрать из буфера обмена");
             Console.WriteLine("      [--no-pdf] [--no-titlepage] [--out <папка>] [--json]");
-            Console.WriteLine("      [--result <файл.json>] [--profile <имя>]");
+            Console.WriteLine("      [--result <файл.json>] [--profile <имя>] [--style gost|alt]");
             Console.WriteLine("  GOST.exe check <файл.md> [--json]     быстрый линтер Markdown");
             Console.WriteLine("  GOST.exe settings show [--json]       показать настройки");
             Console.WriteLine("  GOST.exe settings set <ключ> <значение>  изменить настройку");
@@ -630,6 +639,16 @@ namespace GostApp
             }
         }
 
+        // Normalize --style values: gost | alt (accepts Russian synonyms).
+        public static string NormalizeStyle(string val)
+        {
+            if (string.IsNullOrEmpty(val)) return "gost";
+            string v = val.Trim().ToLowerInvariant();
+            if (v == "alt" || v == "альт" || v == "альтернативный" || v == "альтернативная") return "alt";
+            if (v == "gost" || v == "гост") return "gost";
+            throw new ArgumentException("Стиль должен быть gost или alt (гост/альтернативный): " + val);
+        }
+
         static int CliBuild(string[] args)
         {
             string input = "";
@@ -637,6 +656,7 @@ namespace GostApp
             string outDir = "";
             string resultPath = "";
             string profile = "";
+            string style = "gost";
             for (int i = 1; i < args.Length; i++)
             {
                 switch (args[i].ToLowerInvariant())
@@ -648,6 +668,10 @@ namespace GostApp
                     case "--out": if (++i >= args.Length) { Console.Error.WriteLine("--out требует папку"); return 2; } outDir = args[i]; break;
                     case "--result": if (++i >= args.Length) { Console.Error.WriteLine("--result требует путь к .json"); return 2; } resultPath = args[i]; break;
                     case "--profile": if (++i >= args.Length) { Console.Error.WriteLine("--profile требует имя профиля"); return 2; } profile = args[i]; break;
+                    case "--style": if (++i >= args.Length) { Console.Error.WriteLine("--style требует значение (gost|alt)"); return 2; }
+                        try { style = NormalizeStyle(args[i]); }
+                        catch (ArgumentException ex) { Console.Error.WriteLine("ERROR: " + ex.Message); return 2; }
+                        break;
                     case "--json": json = true; break;
                     default: Console.Error.WriteLine("Неизвестный флаг build: " + args[i]); return 2;
                 }
@@ -658,7 +682,7 @@ namespace GostApp
                 return 2;
             }
             BuildResult r;
-            try { r = RunBuild(input, clipboard, noPdf, !json, noTitlepage, profile); }
+            try { r = RunBuild(input, clipboard, noPdf, !json, noTitlepage, profile, style); }
             catch (ArgumentException ex) { Console.Error.WriteLine("ERROR: " + ex.Message); return 2; }
             string finalDocx = r.Docx, finalPdf = r.Pdf;
             if (!string.IsNullOrEmpty(outDir))
