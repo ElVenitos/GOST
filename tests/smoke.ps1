@@ -68,6 +68,10 @@ function Test-ZipEntry([string]$zip, [string]$entryName) {
 # Бэкап настроек для проверок с изменением и откатом.
 $settingsF = Join-Path $root "gost-settings.json"
 $profilesF = Join-Path $root "gost-profiles.json"
+# Чистый чекаут (CI): личных настроек нет — сеим из примера.
+if (-not (Test-Path -LiteralPath $settingsF)) {
+    Copy-Item -LiteralPath (Join-Path $root "gost-settings.example.json") -Destination $settingsF -Force
+}
 $bakS = Join-Path $work "settings.bak.json"
 $bakP = Join-Path $work "profiles.bak.json"
 Copy-Item -LiteralPath $settingsF -Destination $bakS -Force
