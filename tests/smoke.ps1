@@ -72,6 +72,9 @@ $profilesF = Join-Path $root "gost-profiles.json"
 if (-not (Test-Path -LiteralPath $settingsF)) {
     Copy-Item -LiteralPath (Join-Path $root "gost-settings.example.json") -Destination $settingsF -Force
 }
+if (-not (Test-Path -LiteralPath $profilesF)) {
+    Copy-Item -LiteralPath (Join-Path $root "gost-profiles.example.json") -Destination $profilesF -Force
+}
 $bakS = Join-Path $work "settings.bak.json"
 $bakP = Join-Path $work "profiles.bak.json"
 Copy-Item -LiteralPath $settingsF -Destination $bakS -Force
@@ -131,7 +134,9 @@ try {
         $docx2 = [string]$j2.docx
         Check "титульник2: эмблемы нет" (-not (Test-ZipEntry $docx2 'word/media/gost_emblem.png')) "эмблема всё-таки есть"
         $docXml2 = Get-ZipText $docx2 'word/document.xml'
-        Check "титульник2: текста титульника нет" (-not $docXml2.Contains($wt)) "титульник вставлен"
+        if (-not [string]::IsNullOrWhiteSpace($wt)) {
+            Check "титульник2: текста титульника нет" (-not $docXml2.Contains($wt)) "титульник вставлен"
+        }
     } else { Bad "build2: разбор JSON" "" }
 
     Write-Host "[5] settings set/show (с откатом)"
