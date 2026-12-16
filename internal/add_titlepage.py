@@ -53,6 +53,16 @@ tokens = {
 for k, v in tokens.items():
     block = block.replace('{{%s}}' % k, esc(v))
 
+# Отступ перед строкой «Город Год»: при длинном названии работы оно сдвигает
+# строку на отдельную страницу. База 3200 twips, на каждую лишнюю строку
+# названия/дисциплины отступ урезаем на 380 twips (не ниже 400).
+def _lines(text, per_line):
+    n = len('' if text is None else str(text))
+    return max(1, -(-n // per_line))
+
+_extra = (_lines(cfg.get('work_title'), 62) - 1) + (_lines(cfg.get('discipline'), 76) - 1)
+block = block.replace('{{CITY_BEFORE}}', str(max(400, 3200 - _extra * 380)))
+
 # разрыв страницы после титульника: содержание — со следующей страницы.
 # Абзац сделан сверхнизким (exact 20 twips), чтобы он влезал в хвост
 # первой страницы и не создавал пустой лист между титульником и содержанием.
@@ -90,6 +100,19 @@ marker = '<w:body>'
 i = doc.index(marker) + len(marker)
 doc = doc[:i] + block + doc[i:]
 
+# Номер страницы не должен отображаться на титульнике: титульник — первая
+# страница, но со своим (пустым) колонтитулом. Включаем titlePg и ссылаемся
+# на пустой footer для first-страницы; нумерация остальных страниц не меняется.
+if '<w:titlePg' not in doc:
+    doc = re.sub(r'<w:sectPr([^>]*)>', r'<w:sectPr\1><w:titlePg/>', doc, count=1)
+ftr_id = 'rId%d' % (int(new_id[3:]) + 1)
+ftr = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+       '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p/></w:ftr>')
+rels = rels.replace('</Relationships>',
+                    '<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footerTitle.xml"/></Relationships>' % ftr_id)
+doc = doc.replace('<w:titlePg/>', '<w:titlePg/><w:footerReference w:type="first" r:id="%s"/>' % ftr_id, 1)
+data_ftr = ftr.encode('utf-8')
+
 # проверка корректности XML
 ET.fromstring(doc)
 ET.fromstring(rels)
@@ -104,6 +127,10 @@ if 'Extension="png"' not in ct:
     ct = ct.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>')
     ET.fromstring(ct)
     data['[Content_Types].xml'] = ct.encode('utf-8')
+if '/word/footerTitle.xml' not in ct:
+    ct = ct.replace('</Types>', '<Override PartName="/word/footerTitle.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>')
+    ET.fromstring(ct)
+    data['[Content_Types].xml'] = ct.encode('utf-8')
 
 tmp = DOCX + '.tmp'
 with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -111,5 +138,6 @@ with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr(n, data[n])
     if 'word/media/gost_emblem.png' not in names:
         z.writestr('word/media/gost_emblem.png', png)
+    z.writestr('word/footerTitle.xml', data_ftr)
 os.replace(tmp, DOCX)
 print('titlepage: inserted (%s, emblem %s)' % (DOCX, os.path.basename(emblem)))
